@@ -144,14 +144,16 @@ private fun Route.describeYearStats() = describe {
             schema = JsonSchema(type = JsonType.INTEGER)
         }
     }
-    description = "Returns full statistics for a given year, including visit counts, nights, occupancy " +
-        "percentages (days/weeks/months), guest overview, EV statistics (distance, energy consumption, " +
-        "regeneration), driving time stats (avg/min/max to and from cabin), typical departure and arrival " +
-        "times, and a monthly breakdown for all 12 months.\n\n" +
+    description = listOf(
+        "Returns full statistics for a given year, including visit counts, nights, occupancy " +
+            "percentages (days/weeks/months), guest overview, EV statistics (distance, energy consumption, " +
+            "regeneration), driving time stats (avg/min/max to and from cabin), typical departure and arrival " +
+            "times, and a monthly breakdown for all 12 months.",
         "A guest is counted as **new** in a given year if that year is the first year in which they " +
-        "arrive, with the guest's own arrival date.\n\n" +
+            "arrive, with the guest's own arrival date.",
         "**Basis:** the guest lists count with the guest's own stay (own dates, or the reservation period when " +
-        "the guest has none). Visit counts, nights, occupancy, group size and driving use the reservation."
+            "the guest has none). Visit counts, nights, occupancy, group size and driving use the reservation.",
+    ).joinToString(PARAGRAPH_SEPARATOR)
     responses {
         HttpStatusCode.OK { description = "Full statistics for the requested year." }
         HttpStatusCode.BadRequest { description = "Invalid year parameter." }
@@ -227,3 +229,7 @@ private fun Route.describeGuestProfileStats() = describe {
         HttpStatusCode.NotFound { description = "There is no guest with the given id." }
     }
 }
+
+private const val PARAGRAPH_SEPARATOR = """
+
+"""

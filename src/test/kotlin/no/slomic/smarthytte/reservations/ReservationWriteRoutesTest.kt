@@ -151,8 +151,8 @@ class ReservationWriteRoutesTest :
                     body("2026-07-10T16:00:00Z", "2026-07-10T16:00:00Z") to "END_BEFORE_START",
                     body("2026-07-01T10:00:00Z", "2026-09-01T10:00:00Z") to "TOO_LONG",
                     body("2029-07-10T16:00:00Z", "2029-07-12T13:00:00Z") to "TOO_FAR_AHEAD",
-                    body("2026-07-10T16:00:00Z", "2026-07-12T13:00:00Z", "\"a\",\"a\"") to "DUPLICATE_GUEST",
-                    body("2026-07-10T16:00:00Z", "2026-07-12T13:00:00Z", "\"a\",\"nobody\"") to "UNKNOWN_GUEST",
+                    body("2026-07-10T16:00:00Z", "2026-07-12T13:00:00Z", """"a","a"""") to "DUPLICATE_GUEST",
+                    body("2026-07-10T16:00:00Z", "2026-07-12T13:00:00Z", """"a","nobody"""") to "UNKNOWN_GUEST",
                     """{"startTime":"2026-07-10T16:00:00Z","endTime":"2026-07-12T13:00:00Z","guests":[]}""" to
                         "NO_GUESTS",
                     """{"startTime":"not a time"}""" to "INVALID_REQUEST",
@@ -204,7 +204,7 @@ class ReservationWriteRoutesTest :
                 val response = send(
                     "put",
                     "$PATH/r3a",
-                    payload = body("2026-06-05T10:00:00Z", "2026-06-07T10:00:00Z", "\"c\",\"a\"", version = 1),
+                    payload = body("2026-06-05T10:00:00Z", "2026-06-07T10:00:00Z", """"c","a"""", version = 1),
                 )
 
                 response.status shouldBe HttpStatusCode.OK

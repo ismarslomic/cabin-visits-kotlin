@@ -80,10 +80,10 @@ class GoogleCalendarGatewayTest :
 
             request.url shouldContain "/calendars/calendar-id/events"
             request.url shouldContain "sendUpdates=none"
-            request.contentAsString shouldContain "\"id\":\"$EVENT_ID\""
-            request.contentAsString shouldContain "\"summary\":\"Hyttebesøk\""
-            request.contentAsString shouldContain "\"timeZone\":\"Europe/Oslo\""
-            request.contentAsString shouldContain "\"dateTime\":\"2026-07-10T16:00:00.000Z\""
+            request.contentAsString shouldContain """"id":"$EVENT_ID""""
+            request.contentAsString shouldContain """"summary":"Hyttebesøk""""
+            request.contentAsString shouldContain """"timeZone":"Europe/Oslo""""
+            request.contentAsString shouldContain """"dateTime":"2026-07-10T16:00:00.000Z""""
         }
 
         "patch should only send start and end, with date null so an all-day event becomes a timed one" {
@@ -96,7 +96,7 @@ class GoogleCalendarGatewayTest :
             request.url shouldContain "/events/$EVENT_ID"
             request.url shouldContain "sendUpdates=none"
             request.contentAsString shouldContain "\"date\":null"
-            request.contentAsString shouldContain "\"dateTime\":\"2026-07-12T13:00:00.000Z\""
+            request.contentAsString shouldContain """"dateTime":"2026-07-12T13:00:00.000Z""""
             request.contentAsString shouldNotContain "summary"
             request.contentAsString shouldNotContain "status"
         }
@@ -107,7 +107,7 @@ class GoogleCalendarGatewayTest :
 
             gateway.patch(EVENT_ID, times, restore = true) shouldBe CalendarCallResult.Success
 
-            request.contentAsString shouldContain "\"status\":\"confirmed\""
+            request.contentAsString shouldContain """"status":"confirmed""""
         }
 
         "delete should call the event with no notification" {
