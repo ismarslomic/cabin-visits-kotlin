@@ -44,6 +44,11 @@ data class LiveStats(
 
 @Serializable
 data class CurrentReservationInfo(
+    @JsonSchema.Description(
+        "Id of the current reservation. Use it with GET /api/reservations/{id} to fetch the full reservation.",
+    )
+    @JsonSchema.Example("\"a3f9c2e17b4d4e5f8a1b2c3d4e5f6a7b\"")
+    val reservationId: String,
     @JsonSchema.Description("First day of the current reservation (check-in date, inclusive).")
     @JsonSchema.Example("\"2026-07-10\"")
     val startDate: LocalDate,
@@ -76,6 +81,11 @@ data class CurrentReservationInfo(
 
 @Serializable
 data class NextReservationInfo(
+    @JsonSchema.Description(
+        "Id of the next reservation. Use it with GET /api/reservations/{id} to fetch the full reservation.",
+    )
+    @JsonSchema.Example("\"a3f9c2e17b4d4e5f8a1b2c3d4e5f6a7b\"")
+    val reservationId: String,
     @JsonSchema.Description("First day of the next reservation (check-in date, inclusive).")
     @JsonSchema.Example("\"2026-07-10\"")
     val startDate: LocalDate,
