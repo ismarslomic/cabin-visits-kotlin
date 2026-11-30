@@ -62,7 +62,7 @@ data class GenderDistribution(
 
 @Serializable
 data class AgeGroup(
-    @JsonSchema.Description("Age range label (e.g. \"0-12\", \"13-17\", \"18-30\", \"31-50\", \"51+\").")
+    @JsonSchema.Description("""Age range label (e.g. "0-12", "13-17", "18-30", "31-50", "51+").""")
     @JsonSchema.Example("\"18-30\"")
     val label: String,
     @JsonSchema.Description("Number of registered guests whose current age falls within this range.")
