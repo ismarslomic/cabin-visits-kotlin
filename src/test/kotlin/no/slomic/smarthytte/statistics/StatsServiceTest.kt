@@ -164,6 +164,17 @@ class StatsServiceTest :
                 stats.nextReservation.shouldNotBeNull().reservationOrder shouldBe 3
             }
 
+            should("expose the reservation id of the current and next reservation") {
+                addGuests(anna, bjorn)
+                addReservation("r1", daysFromToday(0), daysFromToday(4), anna, bjorn)
+                addReservation("r2", daysFromToday(10), daysFromToday(12), bjorn)
+
+                val stats = service.getLiveStats()
+
+                stats.currentReservation.shouldNotBeNull().reservationId shouldBe "r1"
+                stats.nextReservation.shouldNotBeNull().reservationId shouldBe "r2"
+            }
+
             should("number current and next reservation among started reservations in their start year") {
                 addGuests(anna, bjorn)
                 addReservation("r0", daysFromToday(-400), daysFromToday(-398), anna)

@@ -456,6 +456,7 @@ private fun currentReservationInfo(
     orderById: Map<String, Int>,
     allReservations: List<Reservation>,
 ) = CurrentReservationInfo(
+    r.id,
     r.startDate,
     r.endDate,
     r.live(guests),
@@ -471,6 +472,7 @@ private fun nextReservationInfo(
     orderById: Map<String, Int>,
     allReservations: List<Reservation>,
 ) = NextReservationInfo(
+    r.id,
     r.startDate,
     r.endDate,
     r.live(guests),

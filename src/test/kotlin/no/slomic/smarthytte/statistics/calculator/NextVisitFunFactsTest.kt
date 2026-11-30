@@ -22,6 +22,7 @@ class NextVisitFunFactsTest :
             fun nextFacts(vararg guests: GuestStats, daysUntil: Int = 5, isOccupied: Boolean = true) =
                 calculateNextVisitFunFacts(
                     NextReservationInfo(
+                        "r",
                         today.plus(DatePeriod(days = daysUntil)),
                         today,
                         guests.map { it.toLive(GuestStay(it.guestId, "r", today, today)) },
