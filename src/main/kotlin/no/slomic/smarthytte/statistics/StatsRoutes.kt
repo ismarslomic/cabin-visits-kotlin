@@ -184,6 +184,7 @@ private fun Route.describeAllGuestsStats() = describe {
     }
 }
 
+@Suppress("StringShouldBeRawString") // concatenated markdown with explicit newlines
 private fun Route.describeGuestProfileStats() = describe {
     operationId = "getGuestProfileStats"
     tag("Stats")
