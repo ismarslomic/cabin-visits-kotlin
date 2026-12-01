@@ -125,12 +125,56 @@ fun calculateGuestStats(
             }
             guestStatsOf(stay.guestId, guest, previousVisits, today, guestStays, avatarUrlsByGuestId, rankings)
         }
-        .sortedWith(
-            compareBy<GuestStats, Int?>(nullsLast()) { it.currentYear.daysRank }
-                .thenBy(nullsLast()) { it.allTime.daysRank }
+        .sortedWith(compareBy(GuestOrderKey.COMPARATOR) { GuestOrderKey(it) })
+}
+
+/**
+ * How guests are listed in a reservation: by the days rank of the current year, then the all-time days rank (guests
+ * without a rank last), then last name and first name.
+ */
+private data class GuestOrderKey(
+    val currentYearDaysRank: Int?,
+    val allTimeDaysRank: Int?,
+    val lastName: String,
+    val firstName: String,
+) {
+    constructor(stats: GuestStats) : this(
+        currentYearDaysRank = stats.currentYear.daysRank,
+        allTimeDaysRank = stats.allTime.daysRank,
+        lastName = stats.lastName,
+        firstName = stats.firstName,
+    )
+
+    companion object {
+        val COMPARATOR: Comparator<GuestOrderKey> =
+            compareBy<GuestOrderKey, Int?>(nullsLast()) { it.currentYearDaysRank }
+                .thenBy(nullsLast()) { it.allTimeDaysRank }
                 .thenBy { it.lastName }
-                .thenBy { it.firstName },
+                .thenBy { it.firstName }
+    }
+}
+
+/**
+ * Orders guest ids as [calculateGuestStats] lists the guests of a reservation, with the rankings as of [today]. Use it
+ * to list the guests of a reservation outside the live statistics in the same order. Ids of unknown guests are not
+ * supported.
+ */
+fun guestDaysRankComparator(
+    today: LocalDate,
+    allReservations: List<Reservation>,
+    guestsById: Map<String, Guest>,
+): Comparator<String> {
+    val rankings = GuestRankings.of(today, allReservations.filter { it.startDate <= today }, guestsById)
+    val keysById = guestsById.mapValues { (guestId, guest) ->
+        GuestOrderKey(
+            currentYearDaysRank = rankings.currentYear.periodStatsFor(guestId).daysRank,
+            allTimeDaysRank = rankings.allTime.periodStatsFor(guestId).daysRank,
+            lastName = guest.lastName,
+            firstName = guest.firstName,
         )
+    }
+
+    return compareBy(GuestOrderKey.COMPARATOR) { keysById.getValue(it) }
 }
 
 /**

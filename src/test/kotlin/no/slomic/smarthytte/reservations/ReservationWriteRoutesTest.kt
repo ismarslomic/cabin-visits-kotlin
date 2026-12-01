@@ -20,7 +20,6 @@ import io.ktor.server.testing.testApplication
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -387,11 +386,12 @@ class ReservationWriteRoutesTest :
                 val created = send("post", PATH, payload = stays("2026-07-11"))
 
                 created.status shouldBe HttpStatusCode.Created
-                val guestsJson = created.bodyAsText().json().getValue("guests").jsonArray
-                guestsJson[0].jsonObject["fromDate"] shouldBe JsonNull
-                guestsJson[1].jsonObject.getValue("fromDate").jsonPrimitive.content shouldBe "2026-07-11"
-                // The last day equals the last day of the reservation: stored as null
-                guestsJson[1].jsonObject["toDate"] shouldBe JsonNull
+                val guestsJson = created.bodyAsText().json().getValue("guests").jsonArray.map { it.jsonObject }
+                fun guest(id: String) = guestsJson.single { it.getValue("guestId").jsonPrimitive.content == id }
+                guest("a").getValue("stayStartDate").jsonPrimitive.content shouldBe "2026-07-10"
+                guest("b").getValue("stayStartDate").jsonPrimitive.content shouldBe "2026-07-11"
+                // The last day equals the last day of the reservation: stored as null, answered with the date
+                guest("b").getValue("stayEndDate").jsonPrimitive.content shouldBe "2026-07-12"
 
                 val outside =
                     send(
