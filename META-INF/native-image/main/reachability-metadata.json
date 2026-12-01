@@ -597,6 +597,23 @@
       ]
     },
     {
+      "type": "com.google.api.services.calendar.Calendar$Events$Delete",
+      "fields": [
+        {
+          "name": "calendarId"
+        },
+        {
+          "name": "eventId"
+        },
+        {
+          "name": "sendNotifications"
+        },
+        {
+          "name": "sendUpdates"
+        }
+      ]
+    },
+    {
       "type": "com.google.api.services.calendar.Calendar$Events$Insert",
       "fields": [
         {
