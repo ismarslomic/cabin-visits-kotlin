@@ -41,7 +41,10 @@ class CalendarEventPusher(
         is CalendarCallResult.Failure -> when (result.status) {
             // 404 can also mean that the service account lost access to the calendar
             notFound -> {
-                logger.warn("The calendar event of reservation $reservationId was not found when deleting it")
+                logger.warn(
+                    "The calendar event of reservation $reservationId was not found when deleting it: " +
+                        "${result.status} ${result.reason}: ${result.message}",
+                )
                 done(reservationId)
             }
 
