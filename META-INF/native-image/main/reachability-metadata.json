@@ -4077,6 +4077,26 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.reservations.ReservationListResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationListResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationListResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.reservations.ReservationResponse",
       "fields": [
         {

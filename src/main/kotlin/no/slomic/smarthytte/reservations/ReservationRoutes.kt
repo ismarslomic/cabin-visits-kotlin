@@ -94,11 +94,20 @@ private fun Route.describeListReservations() = describe {
     }
     description = "All roles and the service user. Returns every reservation that overlaps the window, i.e. its " +
         "start date is before to and its end date is on or after from (UTC dates), so a reservation that spans a " +
-        "month boundary appears in both months. Without parameters it returns all reservations. Admin, family " +
-        "user and the service user see every reservation; a guest user only sees the reservations their own guest " +
+        "month boundary appears in both months. Without parameters it returns all reservations. The " +
+        "reservations are grouped like currentReservation and nextReservation in GET /api/stats: " +
+        "currentReservations holds the reservation that has started and whose check-out date has not passed (so " +
+        "it is still current on the check-out day, when its status is COMPLETED, unless another reservation starts " +
+        "that day: the arriving one is current then); nextReservations the UPCOMING " +
+        "ones; previousReservations the other started ones (COMPLETED, and an ONGOING one that is not chosen as " +
+        "current, only possible with overlapping old data). Admin, family user and the service user see every " +
+        "reservation; a guest user only sees the reservations their own guest " +
         "is part of, whole stay or part of it. Sorted by startTime, then id. Errors are JSON with a code and a message."
     responses {
-        HttpStatusCode.OK { description = "The reservations in the window, sorted by start time." }
+        HttpStatusCode.OK {
+            description =
+                "The reservations in the window, grouped by status and sorted by start time in each group."
+        }
         HttpStatusCode.BadRequest { description = "from or to is not a date (yyyy-MM-dd), or to is not after from." }
         HttpStatusCode.Unauthorized {
             description = "The Cloudflare Access token or the API key is missing or invalid."

@@ -23,17 +23,10 @@ suspend fun givenReservations(guests: GuestRepository, reservations: Reservation
     guests.addOrUpdate(testGuest("outsider", role = AppRole.GUEST_USER))
 
     listOf(
-        reservation("r1", "2026-03-30T16:00:00Z", "2026-04-02T13:00:00Z", "a", "b"),
-        reservation("r2", "2026-04-10T16:00:00Z", "2026-04-12T13:00:00Z", "b"),
-        reservation("r0", "2026-05-04T10:00:00Z", "2026-05-04T12:00:00Z", "a"),
-        reservation("r3b", "2026-06-01T16:00:00Z", "2026-06-03T13:00:00Z", "c"),
-        reservation("r3a", "2026-06-01T16:00:00Z", "2026-06-03T13:00:00Z", "c"),
+        createReservation("r1", "2026-03-30T16:00:00Z", "2026-04-02T13:00:00Z", "a", "b"),
+        createReservation("r2", "2026-04-10T16:00:00Z", "2026-04-12T13:00:00Z", "b"),
+        createReservation("r0", "2026-05-04T10:00:00Z", "2026-05-04T12:00:00Z", "a"),
+        createReservation("r3b", "2026-06-01T16:00:00Z", "2026-06-03T13:00:00Z", "c"),
+        createReservation("r3a", "2026-06-01T16:00:00Z", "2026-06-03T13:00:00Z", "c"),
     ).forEach { reservations.addOrUpdate(it) }
 }
-
-private fun reservation(id: String, start: String, end: String, vararg guestIds: String) = Reservation(
-    id = id,
-    startTime = Instant.parse(start),
-    endTime = Instant.parse(end),
-    guests = guestIds.toList().map(::ReservationGuest),
-)

@@ -4,7 +4,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import no.slomic.smarthytte.common.MONTHS_PER_YEAR
 import no.slomic.smarthytte.common.PERCENT_FACTOR
-import no.slomic.smarthytte.common.daysUntilSafe
 import no.slomic.smarthytte.common.firstDayOfYear
 import no.slomic.smarthytte.common.firstDayOfYearAfter
 import no.slomic.smarthytte.common.monthNameOf
@@ -17,9 +16,13 @@ import no.slomic.smarthytte.guests.GuestQueryService
 import no.slomic.smarthytte.guests.guestAvatarUrl
 import no.slomic.smarthytte.properties.StatisticsPropertiesHolder
 import no.slomic.smarthytte.properties.loadProperties
+import no.slomic.smarthytte.reservations.BY_START_DATE_THEN_ID
 import no.slomic.smarthytte.reservations.Reservation
 import no.slomic.smarthytte.reservations.ReservationSystemService
+import no.slomic.smarthytte.reservations.ReservationTimeline
 import no.slomic.smarthytte.reservations.countByMonth
+import no.slomic.smarthytte.reservations.daysUntil
+import no.slomic.smarthytte.reservations.remainingNights
 import no.slomic.smarthytte.statistics.calculator.CabinFunFactContext
 import no.slomic.smarthytte.statistics.calculator.CabinTotals
 import no.slomic.smarthytte.statistics.calculator.GuestFunFactContext
@@ -71,8 +74,6 @@ import no.slomic.smarthytte.statistics.model.toLive
 import no.slomic.smarthytte.statistics.model.toTopGuestByDays
 import no.slomic.smarthytte.vehicletrips.VehicleTrip
 
-private val BY_START_DATE_THEN_ID = compareBy<Reservation> { it.startDate }.thenBy { it.id }
-
 private const val TOP_GUESTS_LIMIT = 10
 private const val KWH_PER_100KM_FACTOR = 100
 private const val AGE_CHILD_MAX = 12
@@ -103,16 +104,15 @@ class StatsService(
 
         // The stay is still current on its check-out day, until the date has passed, so the mirror can show the last
         // day. If one stay ends and another starts today, the arriving one is current.
-        val current = allReservations.filter { it.hasStarted && it.endDate >= today }.maxByOrNull { it.startDate }
+        val timeline = ReservationTimeline(allReservations, today)
+        val current = timeline.currentReservation
         val next = allReservations.filter { !it.hasStarted }.minWithOrNull(BY_START_DATE_THEN_ID)
-
-        val orderById = reservationOrderById(allReservations)
 
         fun guestsOf(r: Reservation) = calculateGuestStats(r, today, allReservations, guestsById, avatarUrlsByGuestId)
 
         val currentGuests = current?.let(::guestsOf).orEmpty()
-        val currentInfo = current?.let { currentReservationInfo(it, currentGuests, today, orderById, allReservations) }
-        val nextInfo = next?.let { nextReservationInfo(it, guestsOf(it), today, orderById, allReservations) }
+        val currentInfo = current?.let { currentReservationInfo(it, currentGuests, today, timeline) }
+        val nextInfo = next?.let { nextReservationInfo(it, guestsOf(it), today, timeline) }
 
         // All-time totals only count reservations that have started, i.e. future bookings are excluded
         val startedReservations = allReservations.filter { it.hasStarted }
@@ -443,42 +443,34 @@ private fun toEnergyTripOrNull(trip: VehicleTrip): EnergyTrip? = trip.averageEne
     EnergyTrip(consumptionKwhPer100km = it, distanceKm = trip.distance, regeneratedKwh = trip.energyRegenerated)
 }
 
-/** Order number (from 1) of each reservation when sorted ascending on start date, then id. */
-private fun reservationOrderById(reservations: List<Reservation>): Map<String, Int> = reservations
-    .sortedWith(BY_START_DATE_THEN_ID)
-    .withIndex()
-    .associate { (index, r) -> r.id to index + 1 }
-
 private fun currentReservationInfo(
     r: Reservation,
     guests: List<GuestStats>,
     today: LocalDate,
-    orderById: Map<String, Int>,
-    allReservations: List<Reservation>,
+    timeline: ReservationTimeline,
 ) = CurrentReservationInfo(
     r.id,
     r.startDate,
     r.endDate,
     r.live(guests),
-    today.daysUntilSafe(r.endDate),
-    orderById.getValue(r.id),
-    orderInYear(r, allReservations),
+    r.remainingNights(today),
+    timeline.order(r),
+    timeline.orderInYear(r),
 )
 
 private fun nextReservationInfo(
     r: Reservation,
     guests: List<GuestStats>,
     today: LocalDate,
-    orderById: Map<String, Int>,
-    allReservations: List<Reservation>,
+    timeline: ReservationTimeline,
 ) = NextReservationInfo(
     r.id,
     r.startDate,
     r.endDate,
     r.live(guests),
-    today.daysUntilSafe(r.startDate),
-    orderById.getValue(r.id),
-    orderInYear(r, allReservations),
+    r.daysUntil(today),
+    timeline.order(r),
+    timeline.orderInYear(r),
 )
 
 /** The guests with the dates of their own stay in this reservation. */
@@ -487,16 +479,6 @@ private fun Reservation.live(guests: List<GuestStats>): List<LiveGuestStats> {
 
     return guests.map { it.toLive(staysByGuest.getValue(it.guestId)) }
 }
-
-/**
- * Order number (from 1) of [reservation] among the started reservations with the same start year, sorted ascending on
- * start date, then id. For a reservation that has not started, this is the number of started ones in its year plus 1.
- */
-private fun orderInYear(reservation: Reservation, allReservations: List<Reservation>): Int = allReservations.count {
-    it.hasStarted &&
-        it.startDate.year == reservation.startDate.year &&
-        BY_START_DATE_THEN_ID.compare(it, reservation) < 0
-} + 1
 
 private fun guestFunFactContext(
     current: Reservation?,

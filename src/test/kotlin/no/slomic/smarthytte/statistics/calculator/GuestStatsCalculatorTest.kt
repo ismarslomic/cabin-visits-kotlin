@@ -113,6 +113,30 @@ class GuestStatsCalculatorTest :
             }
         }
 
+        context("guestDaysRankComparator") {
+            should("order the guests of a reservation like calculateGuestStats, with ties and missing ranks") {
+                val today = LocalDate(2026, 6, 15)
+                val people = listOf(
+                    Guest("x", "Xavier", "Berg", 1990, null, Gender.MALE),
+                    Guest("y", "Yngve", "Berg", 1990, null, Gender.MALE),
+                    Guest("z", "Zed", "Aas", 1990, null, Gender.MALE),
+                    Guest("n", "Nina", "Zulu", 1990, null, Gender.FEMALE),
+                ).associateBy { it.id }
+                val all = listOf(
+                    createReservation("r1", LocalDate(2026, 6, 1), LocalDate(2026, 6, 3), listOf("x", "y", "z")),
+                    createReservation("r2", LocalDate(2026, 6, 10), LocalDate(2026, 6, 12), listOf("z")),
+                    createReservation("r3", LocalDate(2026, 7, 1), LocalDate(2026, 7, 3), listOf("n", "y", "x", "z")),
+                )
+
+                val fromStats = calculateGuestStats(all.last(), today, all, people).map { it.guestId }
+                val fromComparator = people.keys.shuffled().sortedWith(guestDaysRankComparator(today, all, people))
+
+                // z has the most days, x and y tie on days and are told apart by first name, n has no rank
+                fromStats shouldBe listOf("z", "x", "y", "n")
+                fromComparator shouldBe fromStats
+            }
+        }
+
         context("calculateMonthlyGuestStats") {
             should("calculate and sort monthly guest stats") {
                 val dates = MonthDates(2024, Month.JANUARY)

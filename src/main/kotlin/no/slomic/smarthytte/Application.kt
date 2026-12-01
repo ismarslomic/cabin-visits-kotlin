@@ -65,6 +65,7 @@ import no.slomic.smarthytte.sensors.checkinouts.CheckInOutSensorRepository
 import no.slomic.smarthytte.sensors.checkinouts.CheckInOutSensorService
 import no.slomic.smarthytte.sensors.checkinouts.SqliteCheckInOutSensorRepository
 import no.slomic.smarthytte.statistics.StatsService
+import no.slomic.smarthytte.statistics.calculator.guestDaysRankComparator
 import no.slomic.smarthytte.statistics.configureOpenApi
 import no.slomic.smarthytte.statistics.configureStatsRoutes
 import no.slomic.smarthytte.sync.checkpoint.SqliteSyncCheckpointRepository
@@ -217,6 +218,7 @@ private fun createReservationService(
     guestQueryService = guestQueryService,
     guestAvatarService = guestAvatarService,
     pendingCalendarOperations = ::pendingCalendarOperations,
+    guestOrder = ::guestDaysRankComparator,
     onTimesChanged = checkInOutService::updateCheckInOutStatusForReservation,
 )
 

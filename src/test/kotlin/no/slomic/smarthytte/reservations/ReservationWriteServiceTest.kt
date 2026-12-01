@@ -14,6 +14,7 @@ import no.slomic.smarthytte.guests.AppRole
 import no.slomic.smarthytte.guests.GuestAvatarService
 import no.slomic.smarthytte.guests.GuestQueryService
 import no.slomic.smarthytte.guests.SqliteGuestRepository
+import no.slomic.smarthytte.statistics.calculator.guestDaysRankComparator
 import no.slomic.smarthytte.utils.TestDbSetup
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
@@ -22,6 +23,8 @@ import kotlin.time.Instant
 
 private const val START = "2026-07-10T16:00:00Z"
 private const val END = "2026-07-12T13:00:00Z"
+
+private fun jul(day: Int) = LocalDate(2026, 7, day)
 
 class ReservationWriteServiceTest :
     StringSpec({
@@ -39,9 +42,16 @@ class ReservationWriteServiceTest :
             max: Long = 200,
             repository: ReservationRepository = reservations,
             onTimesChanged: suspend (String) -> Unit = { derived.add(it) },
-        ) = ReservationService(repository, GuestQueryService(guests), GuestAvatarService(guests), fixedClock, {
-            pending
-        }, max, onTimesChanged)
+        ) = ReservationService(
+            repository,
+            GuestQueryService(guests),
+            GuestAvatarService(guests),
+            fixedClock,
+            { pending },
+            max,
+            guestOrder = ::guestDaysRankComparator,
+            onTimesChanged = onTimesChanged,
+        )
 
         suspend fun actor(): UserPrincipal = checkNotNull(guests.guestById("a")?.toUserPrincipal())
 
@@ -62,7 +72,8 @@ class ReservationWriteServiceTest :
 
             val created = result.shouldBeInstanceOf<ReservationWriteResult.Created>().reservation
             created.id.length shouldBe 32
-            created.guests.map { it.guestId } shouldBe listOf("a", "b")
+            // b has more days this year than a, so b is listed first, like in the live statistics
+            created.guests.map { it.guestId } shouldBe listOf("b", "a")
             created.version shouldBe 1
             created.createdBy shouldBe "a"
             derived shouldBe listOf(created.id)
@@ -274,8 +285,7 @@ class ReservationWriteServiceTest :
             ReservationCreate(Instant.parse(START), Instant.parse(END), stays)
 
         fun ReservationWriteResult.guestsOf() = (this as ReservationWriteResult.Created).reservation.guests.associate {
-            it.guestId to
-                (it.fromDate to it.toDate)
+            it.guestId to (it.stayStartDate to it.stayEndDate)
         }
 
         "create should store the own stay of a guest, each end independently, and answer with it" {
@@ -284,7 +294,7 @@ class ReservationWriteServiceTest :
             val a = actor()
 
             sut.create(a, withStays(stay(from = "2026-07-11"))).guestsOf() shouldBe
-                mapOf("a" to (null to null), "b" to (LocalDate(2026, 7, 11) to null))
+                mapOf("a" to (jul(10) to jul(12)), "b" to (jul(11) to jul(12)))
         }
 
         "create should store a stay date that equals the first or last day of the reservation as null" {
@@ -292,7 +302,7 @@ class ReservationWriteServiceTest :
 
             val created = service().create(actor(), withStays(stay(from = "2026-07-10", to = "2026-07-12")))
 
-            created.guestsOf().getValue("b") shouldBe (null to null)
+            created.guestsOf().getValue("b") shouldBe (jul(10) to jul(12))
             reservations.allReservations().flatMap { it.guests }.filter { it.guestId == "b" }
                 .all { it.fromDate == null && it.toDate == null } shouldBe true
         }
@@ -338,7 +348,7 @@ class ReservationWriteServiceTest :
                 put(1, "2026-07-12T10:00:00Z", "2026-07-14T10:00:00Z", stay(from = "2026-07-12")),
             )
             moved.shouldBeInstanceOf<ReservationWriteResult.Updated>().reservation.guests
-                .single { it.guestId == "b" }.fromDate shouldBe null
+                .single { it.guestId == "b" }.stayStartDate shouldBe jul(12)
         }
 
         "update should check the stays also when the times do not change, and reset a stay that is left out" {
@@ -354,7 +364,50 @@ class ReservationWriteServiceTest :
 
             val reset = sut.update(a, id, put(1, stay())) as ReservationWriteResult.Updated
             reset.reservation.version shouldBe 2
-            reset.reservation.guests.map { it.fromDate to it.toDate } shouldBe listOf(null to null, null to null)
+            reset.reservation.guests.map { it.stayStartDate to it.stayEndDate } shouldBe
+                listOf(jul(10) to jul(12), jul(10) to jul(12))
             derived shouldBe listOf(id)
+        }
+
+        "byId should number the reservation even when it is deleted between the read and the all-reservations query" {
+            givenReservations(guests, reservations)
+            val withoutAnyStored = object : ReservationRepository by reservations {
+                override suspend fun reservations(
+                    guestId: String?,
+                    from: LocalDate?,
+                    toExclusive: LocalDate?,
+                ): List<Reservation> = emptyList()
+            }
+
+            val result = service(repository = withoutAnyStored).byId(actor(), "r1")
+
+            result.shouldBeInstanceOf<ReservationReadResult.Found>().reservation.reservationOrder shouldBe 1
+        }
+
+        "byId should number the reservation with the times it answers with when they were edited between the reads" {
+            givenReservations(guests, reservations)
+            val staleStored = object : ReservationRepository by reservations {
+                // r1 was moved to July after our read, so the stored copy sorts after every other reservation
+                override suspend fun reservations(
+                    guestId: String?,
+                    from: LocalDate?,
+                    toExclusive: LocalDate?,
+                ): List<Reservation> = reservations.reservations(guestId, from, toExclusive).map {
+                    if (it.id ==
+                        "r1"
+                    ) {
+                        createReservation("r1", "2026-07-01T16:00:00Z", "2026-07-03T13:00:00Z", "a")
+                    } else {
+                        it
+                    }
+                }
+            }
+
+            val response = service(repository = staleStored).byId(actor(), "r1")
+                .shouldBeInstanceOf<ReservationReadResult.Found>().reservation
+
+            // The reservation as read starts 30 March, so it is the first one, like its startDate says
+            response.startDate shouldBe LocalDate(2026, 3, 30)
+            response.reservationOrder shouldBe 1
         }
     })

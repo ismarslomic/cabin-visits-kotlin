@@ -84,7 +84,7 @@ no owner concept). A guest without a role has no access.
 | Delete                                                 | yes   | yes         | no         | no                |
 
 **Who can read which reservation.** `ADMIN`, `FAMILY_USER` and the service (API key, the MagicMirror) read every reservation. A `GUEST_USER` reads only the reservations that have them as a guest, **for the whole stay or only part of it** (partial stays, section 9 of the plan: any `reservation_guest` link counts, whatever its `fromDate`/`toDate`). The guest of a `GUEST_USER` is the one found by the email of their Cloudflare Access login (`UserPrincipal.id`).
-- `GET /api/reservations` leaves the other reservations out for a `GUEST_USER`; the optional `from`/`to` window applies on top of that.
+- `GET /api/reservations` leaves the other reservations out for a `GUEST_USER`; the optional `from`/`to` window applies on top of that. The answer groups the reservations by status (`previousReservations`, `currentReservations`, `nextReservations`). `reservationOrder`, `reservationOrderInYear` and the guest order count every reservation, also those a `GUEST_USER` does not see, so the numbers are the same as in `GET /api/stats`.
 - `GET /api/reservations/{id}` answers `404` for a `GUEST_USER` when the reservation does not exist **or** they are not a guest of it (the same answer, so ids cannot be probed). A `GUEST_USER` gets the whole reservation, including the other guests (`guestId`, name, `avatarUrl`), `version` and the audit fields: the response is the same for every role.
 - The filter is applied in the repository query (by guest id), not after loading every reservation. (Implemented in PR 4a; `GET /api/reservations/{id}` loads the one reservation and checks its guests.)
 

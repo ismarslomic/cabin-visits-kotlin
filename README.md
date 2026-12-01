@@ -262,8 +262,8 @@ Visits, days and nights per guest within a specified period (e.g. a month or yea
 
 **Guest stay**  
 A guest normally stays for the whole reservation. A guest who arrives later or leaves earlier has own dates
-(`fromDate` and `toDate` on the guest in the reservation API, both inclusive, null means the guest follows the
-reservation on that end). The **guest stay** is the guest's own dates, with the reservation's dates where the guest has
+(`fromDate` and `toDate` on the guest in a reservation request, both inclusive, null means the guest follows the
+reservation on that end; the reservation response always gives the stay as `stayStartDate` and `stayEndDate`). The **guest stay** is the guest's own dates, with the reservation's dates where the guest has
 none. All numbers per guest below use the guest stay, so a guest without own dates gets the same numbers as the
 reservation.
 

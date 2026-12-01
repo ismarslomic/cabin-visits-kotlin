@@ -5,6 +5,7 @@ import no.slomic.smarthytte.auth.UserPrincipal
 import no.slomic.smarthytte.common.runCatchingLogged
 import no.slomic.smarthytte.common.utcDateNow
 import no.slomic.smarthytte.guests.AppRole
+import no.slomic.smarthytte.guests.Guest
 import no.slomic.smarthytte.guests.GuestAvatarService
 import no.slomic.smarthytte.guests.GuestQueryService
 import kotlin.time.Clock
@@ -22,7 +23,7 @@ sealed interface ReservationReadResult {
 
 /** The result of listing reservations. */
 sealed interface ReservationListResult {
-    data class Listed(val reservations: List<ReservationResponse>) : ReservationListResult
+    data class Listed(val reservations: ReservationListResponse) : ReservationListResult
 
     data class InvalidRange(val message: String) : ReservationListResult
 }
@@ -33,6 +34,9 @@ sealed interface ReservationListResult {
  *
  * @param pendingCalendarOperations how many calendar operations wait in the outbox; at [maxPendingCalendarOperations]
  * or more, writes are refused (503) so the queue and the Google quota cannot run away.
+ * @param guestOrder gives the order of the guests of a reservation (as of a date, with all reservations and the
+ * guests by id): the live statistics order. It is a function parameter, filled in by `Application.kt`, so that the
+ * reservations package does not depend on the statistics package. The default orders by guest id.
  * @param onTimesChanged runs after the commit of a create or a change of the times, with the reservation id: it
  * derives check-in/out and trip links for that reservation. A failure is logged and never fails the write.
  */
@@ -43,12 +47,16 @@ class ReservationService(
     private val clock: Clock = Clock.System,
     private val pendingCalendarOperations: suspend () -> Long = { 0L },
     private val maxPendingCalendarOperations: Long = MAX_PENDING_CALENDAR_OPERATIONS,
+    private val guestOrder: (LocalDate, List<Reservation>, Map<String, Guest>) -> Comparator<String> =
+        { _, _, _ -> naturalOrder() },
     private val onTimesChanged: suspend (String) -> Unit = {},
 ) {
     /**
      * The reservations that overlap the UTC dates [from] (inclusive) and [toExclusive] (exclusive). A [caller] with the
      * `GUEST_USER` role only gets the reservations that link their guest; everyone else, and the service user
-     * (a null [caller]), gets all of them.
+     * (a null [caller]), gets all of them. The answer groups them like the live statistics (current, next, previous),
+     * see [ReservationListResponse]; the current reservation is found among all reservations, so it is missing from
+     * the answer when it is outside the window or hidden from the caller.
      */
     suspend fun list(caller: UserPrincipal?, from: LocalDate?, toExclusive: LocalDate?): ReservationListResult {
         if (from != null && toExclusive != null && toExclusive <= from) {
@@ -56,7 +64,12 @@ class ReservationService(
         }
 
         val reservations = reservationRepository.reservations(caller.visibleGuestId(), from, toExclusive)
-        return ReservationListResult.Listed(toResponses(reservations))
+        val context = responseContext(reservations)
+        val responses = reservations.map { it.toResponse(context) }
+
+        return ReservationListResult.Listed(
+            responses.groupedLikeLiveStats(currentId = context.timeline.currentReservation?.id),
+        )
     }
 
     suspend fun byId(caller: UserPrincipal?, id: String): ReservationReadResult {
@@ -164,13 +177,32 @@ class ReservationService(
 
     private fun today() = utcDateNow(clock)
 
-    // One guest query and one avatar query per request, not per reservation
     private suspend fun toResponses(reservations: List<Reservation>): List<ReservationResponse> {
+        val context = responseContext(reservations)
+
+        return reservations.map { it.toResponse(context) }
+    }
+
+    // One guest, one avatar and one all-reservations query per request, not per reservation. The position among the
+    // reservations and the order of the guests count every reservation, also those the caller does not see, so the
+    // numbers are the same as in the live statistics.
+    // [reservations] are read before the all-reservations query. The version we answer with replaces the stored one, so
+    // the position agrees with the dates in the response, and a reservation deleted in between is still numbered (a
+    // 500 for a missing key would be wrong, the delete happened after our read).
+    private suspend fun responseContext(reservations: List<Reservation>): ReservationResponseContext {
         val guestsById = guestQueryService.allGuests().associateBy { it.id }
-        val avatarVersionTimes = guestAvatarService.allAvatarVersionTimes()
+        val stored = reservationRepository.reservations(guestId = null, from = null, toExclusive = null)
+        val answeredIds = reservations.mapTo(mutableSetOf()) { it.id }
+        val allReservations = stored.filter { it.id !in answeredIds } + reservations
         val today = today()
 
-        return reservations.map { it.toResponse(guestsById, avatarVersionTimes, today) }
+        return ReservationResponseContext(
+            guestsById = guestsById,
+            avatarVersionTimes = guestAvatarService.allAvatarVersionTimes(),
+            today = today,
+            timeline = ReservationTimeline(allReservations, today),
+            guestOrder = guestOrder(today, allReservations, guestsById),
+        )
     }
 }
 
