@@ -47,7 +47,7 @@ jobs:
 
       # Set up GraalVM (see https://github.com/graalvm/setup-graalvm)
       - name: Set up GraalVM
-        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           native-image-musl: true # sets up musl to build static binaries with GraalVM Native Image
           version: "25" # GraalVM v25
