@@ -35,6 +35,7 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 import kotlin.time.Instant
 
@@ -124,6 +125,31 @@ class SqliteReservationRepository : ReservationRepository {
         if (result.insertedCount > 0) {
             logger.trace("Link between vehicle trip and reservation created successfully")
             PersistenceResult.ADDED
+        } else {
+            updateLinkType(reservationId, vehicleTripId, type)
+        }
+    }
+
+    /**
+     * The type of an existing link follows the latest classification: a trip is first linked as at-cabin when the
+     * trip home has not been imported yet, and becomes from-cabin once it has.
+     */
+    private fun updateLinkType(
+        reservationId: String,
+        vehicleTripId: String,
+        type: ReservationVehicleTripType,
+    ): PersistenceResult {
+        val updatedCount = ReservationVehicleTripTable.update({
+            (ReservationVehicleTripTable.reservationId eq reservationId) and
+                (ReservationVehicleTripTable.vehicleTripId eq vehicleTripId) and
+                (ReservationVehicleTripTable.tripType neq type.name)
+        }) {
+            it[tripType] = type.name
+        }
+
+        return if (updatedCount > 0) {
+            logger.trace("Link between vehicle trip and reservation changed type to {}", type)
+            PersistenceResult.UPDATED
         } else {
             logger.trace("Vehicle trip already linked to the reservation")
             PersistenceResult.NO_ACTION
