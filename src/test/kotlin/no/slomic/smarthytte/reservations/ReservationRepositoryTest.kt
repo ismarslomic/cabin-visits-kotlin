@@ -472,6 +472,23 @@ class ReservationRepositoryTest :
             }
         }
 
+        "linking an already linked vehicle trip should change its type only when the type differs" {
+            val trip = createTrip(CABIN_CITY_NAME, "store", "2025-01-02T10:00:00Z", "2025-01-02T11:00:00Z", "trip1")
+            SqliteVehicleTripRepository().addOrUpdate(trip, SYSTEM_ACTOR)
+            repository.addOrUpdate(reservation)
+
+            suspend fun link(type: ReservationVehicleTripType) =
+                repository.addVehicleTripLink(reservation.id, trip.id, type, reservation.startTime, reservation.endTime)
+
+            link(ReservationVehicleTripType.AT_CABIN) shouldBe PersistenceResult.ADDED
+            link(ReservationVehicleTripType.AT_CABIN) shouldBe PersistenceResult.NO_ACTION
+            link(ReservationVehicleTripType.FROM_CABIN) shouldBe PersistenceResult.UPDATED
+
+            val readReservation = repository.reservationById(reservation.id)!!
+            readReservation.atCabinVehicleTrips shouldHaveSize 0
+            readReservation.fromCabinVehicleTrips.map { it.id } shouldBe listOf(trip.id)
+        }
+
         "reading reservation should include linked vehicle trips categorized by type" {
             val vehicleTripRepository: VehicleTripRepository = SqliteVehicleTripRepository()
             val tripToCabin =

@@ -28,6 +28,11 @@ interface ReservationRepository {
         from: LocalDate? = null,
         toExclusive: LocalDate? = null,
     ): List<Reservation>
+
+    /**
+     * Links a trip to the reservation. [PersistenceResult.ADDED] for a new link, [PersistenceResult.UPDATED] when the
+     * trip was already linked with another [type], [PersistenceResult.NO_ACTION] when nothing changed.
+     */
     suspend fun addVehicleTripLink(
         reservationId: String,
         vehicleTripId: String,

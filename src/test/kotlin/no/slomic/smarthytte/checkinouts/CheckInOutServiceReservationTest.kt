@@ -8,6 +8,7 @@ import io.mockk.coVerify
 import io.mockk.spyk
 import kotlinx.coroutines.CancellationException
 import no.slomic.smarthytte.auth.testGuest
+import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.issues.IssueCode
 import no.slomic.smarthytte.issues.RecordingIssueReporter
@@ -20,6 +21,7 @@ import no.slomic.smarthytte.sensors.checkinouts.SqliteCheckInOutSensorRepository
 import no.slomic.smarthytte.utils.TestDbSetup
 import no.slomic.smarthytte.vehicletrips.SqliteVehicleTripRepository
 import no.slomic.smarthytte.vehicletrips.VehicleTripQueryService
+import no.slomic.smarthytte.vehicletrips.createTrip
 import kotlin.time.Instant
 
 class CheckInOutServiceReservationTest :
@@ -147,5 +149,31 @@ class CheckInOutServiceReservationTest :
 
             reporter.resolved shouldBe listOf(IssueCode.CHECK_IN_OUT_FAILED to "nope")
             reporter.reports shouldBe emptyList()
+        }
+
+        "a trip linked as at-cabin before the trip home arrives should be relinked as from-cabin once it does" {
+            givenReservation("visit", "2020-11-27T15:00:00Z", "2020-11-29T12:00:00Z")
+            val tripRepository = SqliteVehicleTripRepository()
+            val service = serviceFor()
+            listOf(
+                createTrip("Oslo", "Flå", "2020-11-27T13:52:00Z", "2020-11-27T16:15:00Z", id = "to1"),
+                createTrip("Flå", "Ullsåk", "2020-11-27T16:56:00Z", "2020-11-27T18:11:00Z", id = "to2"),
+                createTrip("Ullsåk", "Hemsedal", "2020-11-28T10:09:00Z", "2020-11-28T10:15:00Z", id = "at1"),
+                createTrip("Hemsedal", "Ullsåk", "2020-11-28T11:22:00Z", "2020-11-28T11:29:00Z", id = "at2"),
+                // The first leg home is imported two hours before the second leg exists
+                createTrip("Ullsåk", "Flå", "2020-11-29T14:06:00Z", "2020-11-29T15:18:00Z", id = "from1"),
+            ).forEach { tripRepository.addOrUpdate(it, SYSTEM_ACTOR) }
+            service.updateCheckInOutStatusForReservation("visit")
+
+            tripRepository.addOrUpdate(
+                createTrip("Flå", "Oslo", "2020-11-29T15:44:00Z", "2020-11-29T17:46:00Z", id = "from2"),
+                SYSTEM_ACTOR,
+            )
+            service.updateCheckInOutStatusForReservation("visit")
+
+            val stored = reservations.reservationById("visit")!!
+            stored.toCabinVehicleTrips.map { it.id } shouldBe listOf("to1", "to2")
+            stored.atCabinVehicleTrips.map { it.id } shouldBe listOf("at1", "at2")
+            stored.fromCabinVehicleTrips.map { it.id } shouldBe listOf("from1", "from2")
         }
     })
