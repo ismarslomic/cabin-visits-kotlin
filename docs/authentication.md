@@ -62,6 +62,7 @@ before.
 | `PUT /api/me/avatar` (own avatar)                                                  | yes                             | yes                     | yes                      | yes                      |
 | `GET /api/stats`, `GET /api/stats/guests/{guestId}`, `GET /api/guests/{id}/avatar` | yes, **also API key (service)** | yes                     | yes                      | yes                      |
 | `GET /api/reservations`, `GET /api/reservations/{id}`                              | yes, **also API key (service)** | all                     | all                      | only those they are a guest of |
+| `GET /api/reservations/vehicle-trips?year=`                                        | yes, **also API key (service)** | yes                     | yes                      | no (`403`, plain text)   |
 | `POST /api/reservations`, `PUT /api/reservations/{id}`, `DELETE /api/reservations/{id}` | yes                        | yes                     | yes                      | no                       |
 | `GET /api/issues`, `GET /api/issues/unread-count`, `PUT /api/issues/{id}`              | yes                             | yes                     | no                       | no                       |
 | Other `GET /api/stats/**`                                                          | yes                             | yes                     | yes                      | yes                      |

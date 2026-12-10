@@ -561,3 +561,12 @@ reservation). The statistics therefore use two bases:
 A visit is **ongoing** for a guest between the guest's own arrival and departure, so a guest who arrives later in a
 started reservation has an upcoming visit until their own arrival date.
 
+## Vehicle trips per reservation (`GET /api/reservations/vehicle-trips`)
+
+One call per UTC year (the year of `reservation.startDate`) gives the "Kjøring" screens: a year summary and one visit per reservation that has trips. `ReservationService.vehicleTripsByYear` reads the reservations and the pure mapper `toVehicleTripsResponse` builds the answer. Every derived value is computed on the server:
+
+- **Groups:** `toCabin`, `atCabin` and `fromCabin`, from the trip links (`TO_CABIN`, `AT_CABIN`, `FROM_CABIN`). A group is `null` when the visit has no trips of that type. `tripCount` counts every linked leg, including `AT_CABIN`.
+- **Stop:** the gap between two consecutive legs of a to/from group, no threshold. City is the end city of the earlier leg, minutes is the start of the next leg minus the end of the earlier, never below 0.
+- **Totals:** summed from unrounded values and rounded once (distance one decimal, driving time in whole minutes), so a group's minutes can differ by 1 from the visit total.
+- **Average speed:** the mean of the stored leg speeds, not distance divided by driving time (the vendor speed differs by about 3 km/h from that for archive trips).
+- **`visitCount`** only counts visits with trips, so it can be lower than the number of stays in `/api/stats`.

@@ -22,6 +22,8 @@ import no.slomic.smarthytte.common.ApiError
 import no.slomic.smarthytte.guests.AppRole
 
 private const val RESERVATIONS_PATH = "/api/reservations"
+private const val VEHICLE_TRIPS_PATH = "/api/reservations/vehicle-trips"
+private const val EXAMPLE_YEAR = 2026
 private const val RESERVATION_PATH = "/api/reservations/{id}"
 
 fun Application.configureReservationRoutes(reservationService: ReservationService) {
@@ -52,6 +54,23 @@ fun Application.configureReservationRoutes(reservationService: ReservationServic
                     )
                 }
             }.describeGetReservation()
+        }
+
+        // Constant segment before {id}; guest users are left out, so not in authorizedAnyRole
+        authorized(AppRole.ADMIN, AppRole.FAMILY_USER, allowService = true) {
+            get(VEHICLE_TRIPS_PATH) {
+                val year = call.request.queryParameters["year"]?.toIntOrNull()
+                val result = year?.let { reservationService.vehicleTripsByYear(it) }
+
+                when (result) {
+                    is ReservationVehicleTripsResult.Listed -> call.respond(result.trips)
+
+                    ReservationVehicleTripsResult.InvalidYear, null -> call.respond(
+                        HttpStatusCode.BadRequest,
+                        ApiError(ApiError.INVALID_REQUEST, "year must be a whole number, for example 2026"),
+                    )
+                }
+            }.describeListVehicleTrips()
         }
 
         authorized(AppRole.ADMIN, AppRole.FAMILY_USER) {
@@ -140,6 +159,39 @@ private fun Route.describeGetReservation() = describe {
         HttpStatusCode.NotFound {
             description = "The reservation does not exist, or the caller is a guest user who is not a guest of it."
         }
+        HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
+    }
+}
+
+private fun Route.describeListVehicleTrips() = describe {
+    operationId = "listReservationVehicleTrips"
+    tag("Reservations")
+    summary = "List the vehicle trips of the reservations of a year"
+    parameters {
+        query("year") {
+            description = "The UTC year of the start date of the reservations."
+            required = true
+            example = GenericElement(EXAMPLE_YEAR)
+            schema = JsonSchema(type = JsonType.INTEGER)
+        }
+    }
+    description = "Admin, family user and the service user; a guest user gets 403. Returns the reservations that " +
+        "start in the year and have linked trips, with totals per year, visit and group (to the cabin, at the " +
+        "cabin, from the cabin). Visits are sorted latest start first, legs earliest start first. Distances have " +
+        "one decimal; every total is rounded once from unrounded values, so a visit total can differ by one " +
+        "minute from the sum of its groups. Average speed of a group or visit is the mean of the speeds of its " +
+        "legs, not distance divided by driving time. A stop is the gap between two consecutive legs of a group. " +
+        "visitCount only counts visits with trips. Addresses and coordinates are personal data. Errors are JSON " +
+        "with a code and a message, except 403, which is plain text."
+    responses {
+        HttpStatusCode.OK {
+            description = "The year summary and the visits with trips; empty visits for a year without."
+        }
+        HttpStatusCode.BadRequest { description = "year is missing, not a whole number, or too large or small." }
+        HttpStatusCode.Unauthorized {
+            description = "The Cloudflare Access token or the API key is missing or invalid."
+        }
+        HttpStatusCode.Forbidden { description = "The caller has no role in the application, or is a guest user." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
     }
 }
