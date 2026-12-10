@@ -1145,6 +1145,67 @@
         ]
       }
     },
+    "/api/reservations/vehicle-trips": {
+      "get": {
+        "operationId": "listReservationVehicleTrips",
+        "tags": [
+          "Reservations"
+        ],
+        "summary": "List the vehicle trips of the reservations of a year",
+        "description": "Admin, family user and the service user; a guest user gets 403. Returns the reservations that start in the year and have linked trips, with totals per year, visit and group (to the cabin, at the cabin, from the cabin). Visits are sorted latest start first, legs earliest start first. Distances have one decimal; every total is rounded once from unrounded values, so a visit total can differ by one minute from the sum of its groups. Average speed of a group or visit is the mean of the speeds of its legs, not distance divided by driving time. A stop is the gap between two consecutive legs of a group. visitCount only counts visits with trips. Addresses and coordinates are personal data. Errors are JSON with a code and a message, except 403, which is plain text.",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "description": "The UTC year of the start date of the reservations.",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "example": 2026
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The year summary and the visits with trips; empty visits for a year without.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationVehicleTripsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "year is missing, not a whole number, or too large or small.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The Cloudflare Access token or the API key is missing or invalid."
+          },
+          "403": {
+            "description": "The caller has no role in the application, or is a guest user."
+          },
+          "503": {
+            "description": "Cloudflare Access is not configured for the application."
+          }
+        },
+        "security": [
+          {
+            "cloudflare-access": []
+          },
+          {
+            "api-key": []
+          }
+        ]
+      }
+    },
     "/api/stats": {
       "get": {
         "operationId": "getLiveStats",
@@ -2342,6 +2403,569 @@
             "description": "The reservations with status UPCOMING (not started), the first to start first. GET /api/stats only gives the first of them.",
             "items": {
               "$ref": "#/components/schemas/ReservationResponse"
+            }
+          }
+        }
+      },
+      "VehicleTripYearSummary": {
+        "type": "object",
+        "title": "VehicleTripYearSummary",
+        "description": "Totals for all visits of the year.",
+        "required": [
+          "visitCount",
+          "tripCount",
+          "distanceKm",
+          "drivingMinutes"
+        ],
+        "properties": {
+          "visitCount": {
+            "type": "integer",
+            "description": "Number of visits (reservations) with trips. Can be lower than the number of stays in GET /api/stats, which also counts reservations without trips.",
+            "example": 5
+          },
+          "tripCount": {
+            "type": "integer",
+            "description": "Number of trips (legs) in all visits, including the trips at the cabin.",
+            "example": 43
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Total distance of all trips in kilometres, one decimal.",
+            "example": 2162.0
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Total driving time of all trips in whole minutes.",
+            "example": 1830
+          }
+        }
+      },
+      "VisitCheckInResponse": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "VisitCheckInResponse",
+        "description": "The check-in, or null if the reservation has no check-in.",
+        "required": [
+          "time",
+          "sourceName"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "When the guests checked in (UTC).",
+            "example": "2026-11-27T17:42:00Z",
+            "format": "date-time"
+          },
+          "sourceName": {
+            "type": "string",
+            "description": "What registered the check-in: CHECK_IN_SENSOR, VEHICLE_TRIP or CALENDAR_EVENT.",
+            "example": "VEHICLE_TRIP",
+            "enum": [
+              "CHECK_IN_SENSOR",
+              "VEHICLE_TRIP",
+              "CALENDAR_EVENT"
+            ]
+          }
+        }
+      },
+      "VisitCheckOutResponse": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "VisitCheckOutResponse",
+        "description": "The check-out, or null if the reservation has no check-out.",
+        "required": [
+          "time",
+          "sourceName"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "When the guests checked out (UTC).",
+            "example": "2026-11-29T12:10:00Z",
+            "format": "date-time"
+          },
+          "sourceName": {
+            "type": "string",
+            "description": "What registered the check-out: CHECK_IN_SENSOR, VEHICLE_TRIP or CALENDAR_EVENT.",
+            "example": "VEHICLE_TRIP",
+            "enum": [
+              "CHECK_IN_SENSOR",
+              "VEHICLE_TRIP",
+              "CALENDAR_EVENT"
+            ]
+          }
+        }
+      },
+      "VisitTripTotals": {
+        "type": "object",
+        "title": "VisitTripTotals",
+        "description": "Totals for all trips of the visit.",
+        "required": [
+          "tripCount",
+          "distanceKm",
+          "drivingMinutes",
+          "averageSpeedKmh"
+        ],
+        "properties": {
+          "tripCount": {
+            "type": "integer",
+            "description": "Number of trips (legs) of the visit, including the trips at the cabin.",
+            "example": 6
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Total distance in kilometres, one decimal.",
+            "example": 406.6
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Total driving time in whole minutes.",
+            "example": 424
+          },
+          "averageSpeedKmh": {
+            "type": "number",
+            "description": "Mean of the average speeds of the trips in km/h, one decimal. Not distance divided by driving time.",
+            "example": 57.5
+          }
+        }
+      },
+      "TripStop": {
+        "type": "object",
+        "title": "TripStop",
+        "required": [
+          "minutes"
+        ],
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "End city of the leg before the stop, or null if it is unknown.",
+            "example": "Flå"
+          },
+          "minutes": {
+            "type": "integer",
+            "description": "Minutes from the end of the leg before to the start of the next leg, never below 0.",
+            "example": 41
+          }
+        }
+      },
+      "TripStartPointResponse": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "TripStartPointResponse",
+        "description": "Coordinates of the start, or null when the trip has none (archive trips).",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Latitude in degrees.",
+            "example": 59.9
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude in degrees.",
+            "example": 10.7
+          }
+        }
+      },
+      "TripEndPointResponse": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "TripEndPointResponse",
+        "description": "Coordinates of the end, or null when the trip has none (archive trips).",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Latitude in degrees.",
+            "example": 59.9
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude in degrees.",
+            "example": 10.7
+          }
+        }
+      },
+      "VehicleTripLeg": {
+        "type": "object",
+        "title": "VehicleTripLeg",
+        "required": [
+          "id",
+          "startTime",
+          "endTime",
+          "distanceKm",
+          "drivingMinutes",
+          "averageSpeedKmh",
+          "dataQuality"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier of the trip.",
+            "example": "b7d1e4a02c9f4a6e8d3f5a1b2c4d6e8f"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "When the trip starts (UTC instant).",
+            "example": "2026-11-27T16:05:00Z",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "When the trip ends (UTC instant).",
+            "example": "2026-11-27T18:28:00Z",
+            "format": "date-time"
+          },
+          "startCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the trip starts, or null when the place is missing (dataQuality PLACE_MISSING).",
+            "example": "Oslo"
+          },
+          "startAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address where the trip starts, or null when the place is missing.",
+            "example": "Storgata 1"
+          },
+          "startPoint": {
+            "$ref": "#/components/schemas/TripStartPointResponse"
+          },
+          "endCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the trip ends, or null when the place is missing (dataQuality PLACE_MISSING).",
+            "example": "Flå"
+          },
+          "endAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address where the trip ends, or null when the place is missing.",
+            "example": "Hovedveien 2"
+          },
+          "endPoint": {
+            "$ref": "#/components/schemas/TripEndPointResponse"
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Distance in kilometres, one decimal.",
+            "example": 118.9
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Driving time in whole minutes.",
+            "example": 143
+          },
+          "averageSpeedKmh": {
+            "type": "number",
+            "description": "Average speed of the trip in km/h as stored, one decimal.",
+            "example": 49.9
+          },
+          "dataQuality": {
+            "type": "string",
+            "description": "COMPLETE, or PLACE_MISSING when the place lookup failed so city or address is null.",
+            "example": "COMPLETE",
+            "enum": [
+              "COMPLETE",
+              "PLACE_MISSING"
+            ]
+          }
+        }
+      },
+      "ToCabinTripGroup": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "ToCabinTripGroup",
+        "description": "The trips to the cabin, or null if the visit has none.",
+        "required": [
+          "tripCount",
+          "distanceKm",
+          "drivingMinutes",
+          "averageSpeedKmh",
+          "stops",
+          "trips"
+        ],
+        "properties": {
+          "tripCount": {
+            "type": "integer",
+            "description": "Number of trips (legs) in the group.",
+            "example": 2
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Total distance in kilometres, one decimal.",
+            "example": 197.9
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Total driving time in whole minutes.",
+            "example": 218
+          },
+          "averageSpeedKmh": {
+            "type": "number",
+            "description": "Mean of the average speeds of the legs in km/h, one decimal. Not distance divided by driving time.",
+            "example": 54.5
+          },
+          "startCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the first leg starts, or null if it is unknown.",
+            "example": "Oslo"
+          },
+          "endCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the last leg ends, or null if it is unknown.",
+            "example": "Ullsåk"
+          },
+          "stops": {
+            "type": "array",
+            "description": "One stop per gap between consecutive legs, no threshold. Empty with one leg.",
+            "items": {
+              "$ref": "#/components/schemas/TripStop"
+            }
+          },
+          "trips": {
+            "type": "array",
+            "description": "The legs, earliest start first.",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTripLeg"
+            }
+          }
+        }
+      },
+      "LocalTripGroup": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "LocalTripGroup",
+        "description": "The local trips at the cabin, or null if the visit has none.",
+        "required": [
+          "tripCount",
+          "distanceKm",
+          "drivingMinutes",
+          "trips"
+        ],
+        "properties": {
+          "tripCount": {
+            "type": "integer",
+            "description": "Number of local trips at the cabin.",
+            "example": 2
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Total distance in kilometres, one decimal.",
+            "example": 7.7
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Total driving time in whole minutes.",
+            "example": 12
+          },
+          "trips": {
+            "type": "array",
+            "description": "The local trips, earliest start first.",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTripLeg"
+            }
+          }
+        }
+      },
+      "FromCabinTripGroup": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "FromCabinTripGroup",
+        "description": "The trips from the cabin, or null if the visit has none.",
+        "required": [
+          "tripCount",
+          "distanceKm",
+          "drivingMinutes",
+          "averageSpeedKmh",
+          "stops",
+          "trips"
+        ],
+        "properties": {
+          "tripCount": {
+            "type": "integer",
+            "description": "Number of trips (legs) in the group.",
+            "example": 2
+          },
+          "distanceKm": {
+            "type": "number",
+            "description": "Total distance in kilometres, one decimal.",
+            "example": 197.9
+          },
+          "drivingMinutes": {
+            "type": "integer",
+            "description": "Total driving time in whole minutes.",
+            "example": 218
+          },
+          "averageSpeedKmh": {
+            "type": "number",
+            "description": "Mean of the average speeds of the legs in km/h, one decimal. Not distance divided by driving time.",
+            "example": 54.5
+          },
+          "startCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the first leg starts, or null if it is unknown.",
+            "example": "Oslo"
+          },
+          "endCity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City where the last leg ends, or null if it is unknown.",
+            "example": "Ullsåk"
+          },
+          "stops": {
+            "type": "array",
+            "description": "One stop per gap between consecutive legs, no threshold. Empty with one leg.",
+            "items": {
+              "$ref": "#/components/schemas/TripStop"
+            }
+          },
+          "trips": {
+            "type": "array",
+            "description": "The legs, earliest start first.",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTripLeg"
+            }
+          }
+        }
+      },
+      "ReservationVehicleTripVisit": {
+        "type": "object",
+        "title": "ReservationVehicleTripVisit",
+        "required": [
+          "id",
+          "startTime",
+          "endTime",
+          "startDate",
+          "endDate",
+          "status",
+          "totals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier of the reservation.",
+            "example": "a3f9c2e17b4d4e5f8a1b2c3d4e5f6a7b"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "When the stay starts (UTC instant).",
+            "example": "2026-11-27T16:00:00Z",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "description": "When the stay ends (UTC instant).",
+            "example": "2026-11-29T13:00:00Z",
+            "format": "date-time"
+          },
+          "startDate": {
+            "type": "string",
+            "description": "First day of the reservation: the UTC date of startTime.",
+            "example": "2026-11-27",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "Last day of the reservation: the UTC date of endTime.",
+            "example": "2026-11-29",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "description": "UPCOMING before the start date, ONGOING while the end date is after today, COMPLETED from the end date on (UTC dates).",
+            "example": "COMPLETED",
+            "enum": [
+              "COMPLETED",
+              "ONGOING",
+              "UPCOMING"
+            ]
+          },
+          "checkIn": {
+            "$ref": "#/components/schemas/VisitCheckInResponse"
+          },
+          "checkOut": {
+            "$ref": "#/components/schemas/VisitCheckOutResponse"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/VisitTripTotals"
+          },
+          "toCabin": {
+            "$ref": "#/components/schemas/ToCabinTripGroup"
+          },
+          "atCabin": {
+            "$ref": "#/components/schemas/LocalTripGroup"
+          },
+          "fromCabin": {
+            "$ref": "#/components/schemas/FromCabinTripGroup"
+          }
+        }
+      },
+      "ReservationVehicleTripsResponse": {
+        "type": "object",
+        "title": "ReservationVehicleTripsResponse",
+        "description": "The vehicle trips of the reservations that start in one UTC year: a summary and one visit per reservation that has trips. The visit totals can differ by one minute from the sum of its groups, because every total is rounded once from unrounded values.",
+        "required": [
+          "year",
+          "summary",
+          "visits"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer",
+            "description": "The requested year: the UTC year of the start date of the reservations.",
+            "example": 2026
+          },
+          "summary": {
+            "$ref": "#/components/schemas/VehicleTripYearSummary"
+          },
+          "visits": {
+            "type": "array",
+            "description": "The reservations of the year that have at least one linked trip, latest start first, then id. Empty when nothing matches.",
+            "items": {
+              "$ref": "#/components/schemas/ReservationVehicleTripVisit"
             }
           }
         }

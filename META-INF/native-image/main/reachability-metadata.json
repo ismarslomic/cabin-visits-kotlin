@@ -3955,6 +3955,46 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.reservations.FromCabinTripGroup",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.FromCabinTripGroup$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.FromCabinTripGroup$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.LocalTripGroup",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.LocalTripGroup$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.LocalTripGroup$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.reservations.ReservationCheckInResponse",
       "fields": [
         {
@@ -4129,6 +4169,226 @@
     },
     {
       "type": "no.slomic.smarthytte.reservations.ReservationUpdate$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripVisit",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripVisit$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripVisit$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripsResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripsResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ReservationVehicleTripsResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ToCabinTripGroup",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ToCabinTripGroup$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.ToCabinTripGroup$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripEndPointResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripEndPointResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripEndPointResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStartPointResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStartPointResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStartPointResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStop",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStop$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.TripStop$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripLeg",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripLeg$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripLeg$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripYearSummary",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripYearSummary$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VehicleTripYearSummary$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckInResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckInResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckInResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckOutResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckOutResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitCheckOutResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitTripTotals",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitTripTotals$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.reservations.VisitTripTotals$Companion",
       "methods": [
         {
           "name": "serializer",
@@ -4361,6 +4621,9 @@
           ]
         }
       ]
+    },
+    {
+      "type": "no.slomic.smarthytte.vehicletrips.DataQuality"
     },
     {
       "type": "no.slomic.smarthytte.vehicletrips.VehicleTripEntity",

@@ -2,6 +2,8 @@ package no.slomic.smarthytte.reservations
 
 import kotlinx.datetime.LocalDate
 import no.slomic.smarthytte.auth.UserPrincipal
+import no.slomic.smarthytte.common.firstDayOfYear
+import no.slomic.smarthytte.common.firstDayOfYearAfter
 import no.slomic.smarthytte.common.runCatchingLogged
 import no.slomic.smarthytte.common.utcDateNow
 import no.slomic.smarthytte.guests.AppRole
@@ -26,6 +28,14 @@ sealed interface ReservationListResult {
     data class Listed(val reservations: ReservationListResponse) : ReservationListResult
 
     data class InvalidRange(val message: String) : ReservationListResult
+}
+
+/** The result of reading the vehicle trips of a year. */
+sealed interface ReservationVehicleTripsResult {
+    data class Listed(val trips: ReservationVehicleTripsResponse) : ReservationVehicleTripsResult
+
+    /** The year is so large or small that the year bounds are not valid dates. */
+    data object InvalidYear : ReservationVehicleTripsResult
 }
 
 /**
@@ -72,6 +82,25 @@ class ReservationService(
         )
     }
 
+    /**
+     * The trips of the reservations that start in the UTC [year], for every caller: the route lets only roles that see
+     * all reservations in. The repository window is an overlap, so [toVehicleTripsResponse] drops the reservations that
+     * start before the year.
+     */
+    suspend fun vehicleTripsByYear(year: Int): ReservationVehicleTripsResult {
+        val bounds = runCatching { firstDayOfYear(year) to firstDayOfYearAfter(year) }.getOrNull()
+
+        return bounds?.let { (from, toExclusive) ->
+            val reservations = reservationRepository.reservations(
+                guestId = null,
+                from = from,
+                toExclusive = toExclusive,
+            )
+
+            ReservationVehicleTripsResult.Listed(toVehicleTripsResponse(year, reservations, currentDate))
+        } ?: ReservationVehicleTripsResult.InvalidYear
+    }
+
     suspend fun byId(caller: UserPrincipal?, id: String): ReservationReadResult {
         val reservation = reservationRepository.reservationById(id)
             ?.takeIf { r -> caller.visibleGuestId()?.let { it in r.guestIds } ?: true }
@@ -81,7 +110,7 @@ class ReservationService(
     }
 
     suspend fun create(actor: UserPrincipal, request: ReservationCreate): ReservationWriteResult =
-        invalidReservation(request.startTime, request.endTime, request.guests, today(), checkTimes = true)
+        invalidReservation(request.startTime, request.endTime, request.guests, currentDate, checkTimes = true)
             ?: queueFull()
             ?: guardedWrite {
                 when (
@@ -116,7 +145,7 @@ class ReservationService(
                 request.startTime,
                 request.endTime,
                 request.guests,
-                today(),
+                currentDate,
                 // The range rules apply when the times change, so an old reservation can still get other guests
                 checkTimes = !stored.hasTimes(request.startTime, request.endTime),
             ) ?: queueFull() ?: guardedWrite { persistUpdate(actor, id, request) }
@@ -175,7 +204,8 @@ class ReservationService(
         runCatchingLogged("Deriving check-in/out for reservation $id") { onTimesChanged(id) }
     }
 
-    private fun today() = utcDateNow(clock)
+    private val currentDate: LocalDate
+        get() = utcDateNow(clock)
 
     private suspend fun toResponses(reservations: List<Reservation>): List<ReservationResponse> {
         val context = responseContext(reservations)
@@ -194,7 +224,7 @@ class ReservationService(
         val stored = reservationRepository.reservations(guestId = null, from = null, toExclusive = null)
         val answeredIds = reservations.mapTo(mutableSetOf()) { it.id }
         val allReservations = stored.filter { it.id !in answeredIds } + reservations
-        val today = today()
+        val today = currentDate
 
         return ReservationResponseContext(
             guestsById = guestsById,
