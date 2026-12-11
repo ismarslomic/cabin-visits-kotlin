@@ -45,6 +45,18 @@ data class VehicleTripYearSummary(
     @JsonSchema.Description("Total driving time of all trips in whole minutes.")
     @JsonSchema.Example("1830")
     val drivingMinutes: Int,
+    @JsonSchema.Description(
+        "Average driving time to the cabin in whole minutes (decimals dropped): the mean of drivingMinutes of the " +
+            "toCabin group over the visits that have one. Null when no visit of the year has trips to the cabin.",
+    )
+    @JsonSchema.Example("218")
+    val avgToCabinMinutes: Int?,
+    @JsonSchema.Description(
+        "Average driving time from the cabin in whole minutes (decimals dropped): the mean of drivingMinutes of the " +
+            "fromCabin group over the visits that have one. Null when no visit of the year has trips from the cabin.",
+    )
+    @JsonSchema.Example("205")
+    val avgFromCabinMinutes: Int?,
 )
 
 @Serializable

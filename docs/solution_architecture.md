@@ -569,4 +569,5 @@ One call per UTC year (the year of `reservation.startDate`) gives the "Kjøring"
 - **Stop:** the gap between two consecutive legs of a to/from group, no threshold. City is the end city of the earlier leg, minutes is the start of the next leg minus the end of the earlier, never below 0.
 - **Totals:** summed from unrounded values and rounded once (distance one decimal, driving time in whole minutes), so a group's minutes can differ by 1 from the visit total.
 - **Average speed:** the mean of the stored leg speeds, not distance divided by driving time (the vendor speed differs by about 3 km/h from that for archive trips).
+- **Year averages:** `avgToCabinMinutes` and `avgFromCabinMinutes` in the summary are the mean of the visits' `toCabin` / `fromCabin` `drivingMinutes`, over the visits that have such a group, in whole minutes (decimals dropped) and `null` when no visit has one.
 - **`visitCount`** only counts visits with trips, so it can be lower than the number of stays in `/api/stats`.

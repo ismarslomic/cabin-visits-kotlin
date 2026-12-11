@@ -49,7 +49,7 @@ class ReservationVehicleTripsTest :
             val response = toVehicleTripsResponse(2026, listOf(visit()), today)
 
             response.visits.shouldBeEmpty()
-            response.summary shouldBe VehicleTripYearSummary(0, 0, 0.0, 0)
+            response.summary shouldBe VehicleTripYearSummary(0, 0, 0.0, 0, null, null)
         }
 
         should("only keep reservations that start in the UTC year") {
@@ -162,7 +162,37 @@ class ReservationVehicleTripsTest :
             response.visits.map { it.id } shouldBe listOf("c", "a", "b")
             response.visits.shouldHaveSize(3)
             response.summary shouldBe
-                VehicleTripYearSummary(visitCount = 3, tripCount = 4, distanceKm = 80.0, drivingMinutes = 240)
+                VehicleTripYearSummary(
+                    visitCount = 3,
+                    tripCount = 4,
+                    distanceKm = 80.0,
+                    drivingMinutes = 240,
+                    avgToCabinMinutes = 60,
+                    avgFromCabinMinutes = 60,
+                )
+        }
+
+        should("average the driving time to and from the cabin over the visits that have such trips") {
+            val short = trip("s", "2026-03-01T10:00:00Z", "2026-03-01T11:00:00Z", minutes = 100)
+            val long = trip("l", "2026-05-01T10:00:00Z", "2026-05-01T12:00:00Z", minutes = 121)
+            val reservations = listOf(
+                visit("a", start = "2026-03-01T16:00:00Z", to = listOf(short), from = listOf(short)),
+                visit("b", start = "2026-05-01T16:00:00Z", to = listOf(long)),
+                visit("c", start = "2026-06-01T16:00:00Z", at = listOf(short)),
+            )
+            val summary = toVehicleTripsResponse(2026, reservations, today).summary
+
+            // (100 + 121) / 2 = 110.5 -> 110, decimals dropped; the visit without to/from trips is not counted
+            summary.avgToCabinMinutes shouldBe 110
+            summary.avgFromCabinMinutes shouldBe 100
+        }
+
+        should("give no average when no visit has trips to or from the cabin") {
+            val local = trip("l", "2026-03-01T10:00:00Z", "2026-03-01T10:10:00Z")
+            val summary = toVehicleTripsResponse(2026, listOf(visit(at = listOf(local))), today).summary
+
+            summary.avgToCabinMinutes.shouldBeNull()
+            summary.avgFromCabinMinutes.shouldBeNull()
         }
 
         should("map status and check-in") {
