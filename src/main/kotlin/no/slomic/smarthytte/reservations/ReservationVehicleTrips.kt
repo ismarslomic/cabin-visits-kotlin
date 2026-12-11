@@ -1,6 +1,7 @@
 package no.slomic.smarthytte.reservations
 
 import kotlinx.datetime.LocalDate
+import no.slomic.smarthytte.common.averageOrNullInt
 import no.slomic.smarthytte.common.round1
 import no.slomic.smarthytte.vehicletrips.VehicleTrip
 import kotlin.time.Duration
@@ -15,6 +16,7 @@ fun toVehicleTripsResponse(
         .filter { it.startDate.year == year && it.allTrips().isNotEmpty() }
         .sortedWith(compareByDescending<Reservation> { it.startTime }.thenBy { it.id })
     val allTrips = visits.flatMap { it.allTrips() }
+    val visitResponses = visits.map { it.toVisit(today) }
 
     return ReservationVehicleTripsResponse(
         year = year,
@@ -23,8 +25,12 @@ fun toVehicleTripsResponse(
             tripCount = allTrips.size,
             distanceKm = allTrips.sumOf { it.distance }.round1(),
             drivingMinutes = allTrips.totalDuration().inWholeMinutes.toInt(),
+            avgToCabinMinutes = visitResponses.mapNotNull { it.toCabin?.drivingMinutes }.averageOrNullInt(),
+            avgFromCabinMinutes = visitResponses
+                .mapNotNull { it.fromCabin?.drivingMinutes }
+                .averageOrNullInt(),
         ),
-        visits = visits.map { it.toVisit(today) },
+        visits = visitResponses,
     )
 }
 
