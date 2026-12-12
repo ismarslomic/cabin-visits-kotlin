@@ -85,8 +85,9 @@ class ReservationService(
     /**
      * The trips of the reservations that start in the UTC [year], for every caller: the route lets only roles that see
      * all reservations in. The repository window is an overlap, so [toVehicleTripsResponse] drops the reservations that
-     * start before the year.
+     * start before the year. The order numbers come from a timeline over every reservation, as in [list].
      */
+    @Suppress("ForbiddenComment")
     suspend fun vehicleTripsByYear(year: Int): ReservationVehicleTripsResult {
         val bounds = runCatching { firstDayOfYear(year) to firstDayOfYearAfter(year) }.getOrNull()
 
@@ -96,8 +97,18 @@ class ReservationService(
                 from = from,
                 toExclusive = toExclusive,
             )
+            val today = currentDate
 
-            ReservationVehicleTripsResult.Listed(toVehicleTripsResponse(year, reservations, currentDate))
+            // TODO: reservations are read twice (the year window, then all of them in allWith) only to number the
+            //  visits with reservationOrderInYear. Read the order numbers once, e.g. from a lightweight query.
+            ReservationVehicleTripsResult.Listed(
+                toVehicleTripsResponse(
+                    year = year,
+                    reservations = reservations,
+                    today = today,
+                    timeline = ReservationTimeline(reservationRepository.allWith(reservations), today),
+                ),
+            )
         } ?: ReservationVehicleTripsResult.InvalidYear
     }
 
@@ -219,11 +230,13 @@ class ReservationService(
     // [reservations] are read before the all-reservations query. The version we answer with replaces the stored one, so
     // the position agrees with the dates in the response, and a reservation deleted in between is still numbered (a
     // 500 for a missing key would be wrong, the delete happened after our read).
+    @Suppress("ForbiddenComment")
     private suspend fun responseContext(reservations: List<Reservation>): ReservationResponseContext {
         val guestsById = guestQueryService.allGuests().associateBy { it.id }
-        val stored = reservationRepository.reservations(guestId = null, from = null, toExclusive = null)
-        val answeredIds = reservations.mapTo(mutableSetOf()) { it.id }
-        val allReservations = stored.filter { it.id !in answeredIds } + reservations
+        // TODO: reservations are read twice (the window in the caller, then all of them in allWith) only to number
+        //  them with reservationOrder and reservationOrderInYear. Read the order numbers once, e.g. from a lightweight
+        //  query.
+        val allReservations = reservationRepository.allWith(reservations)
         val today = currentDate
 
         return ReservationResponseContext(
@@ -234,6 +247,14 @@ class ReservationService(
             guestOrder = guestOrder(today, allReservations, guestsById),
         )
     }
+}
+
+// Every stored reservation, with [reservations] (read earlier) in place of their stored copy.
+private suspend fun ReservationRepository.allWith(reservations: List<Reservation>): List<Reservation> {
+    val stored = reservations(guestId = null, from = null, toExclusive = null)
+    val answeredIds = reservations.mapTo(mutableSetOf()) { it.id }
+
+    return stored.filter { it.id !in answeredIds } + reservations
 }
 
 /** The guest id a read is limited to: only a guest user is limited, to the reservations of their own guest. */

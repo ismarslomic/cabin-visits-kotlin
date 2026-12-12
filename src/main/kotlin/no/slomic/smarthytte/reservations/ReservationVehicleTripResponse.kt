@@ -77,6 +77,14 @@ data class ReservationVehicleTripVisit(
     @JsonSchema.Example("\"2026-11-29\"")
     val endDate: LocalDate,
     @JsonSchema.Description(
+        "Order number of the reservation among the reservations that have started in the same year as its start " +
+            "date, sorted ascending on start date, starting at 1. For a reservation that has not started it is the " +
+            "number of reservations that have started in that year plus 1. Counts every reservation. The same value " +
+            "as reservationOrderInYear in GET /api/reservations.",
+    )
+    @JsonSchema.Example("12")
+    val reservationOrderInYear: Int,
+    @JsonSchema.Description(
         "UPCOMING before the start date, ONGOING while the end date is after today, COMPLETED from the end date on (UTC dates).",
     )
     @JsonSchema.Example("\"COMPLETED\"")

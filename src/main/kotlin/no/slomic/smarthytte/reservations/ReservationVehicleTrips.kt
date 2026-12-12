@@ -6,17 +6,21 @@ import no.slomic.smarthytte.common.round1
 import no.slomic.smarthytte.vehicletrips.VehicleTrip
 import kotlin.time.Duration
 
-/** Reservations that start in [year] (UTC date) and have trips, as the visits of the response. */
+/**
+ * Reservations that start in [year] (UTC date) and have trips, as the visits of the response. [timeline] must be built
+ * from every reservation, not from [reservations], so the order numbers match GET /api/reservations.
+ */
 fun toVehicleTripsResponse(
     year: Int,
     reservations: List<Reservation>,
     today: LocalDate,
+    timeline: ReservationTimeline,
 ): ReservationVehicleTripsResponse {
     val visits = reservations
         .filter { it.startDate.year == year && it.allTrips().isNotEmpty() }
         .sortedWith(compareByDescending<Reservation> { it.startTime }.thenBy { it.id })
     val allTrips = visits.flatMap { it.allTrips() }
-    val visitResponses = visits.map { it.toVisit(today) }
+    val visitResponses = visits.map { it.toVisit(today, timeline) }
 
     return ReservationVehicleTripsResponse(
         year = year,
@@ -37,7 +41,7 @@ fun toVehicleTripsResponse(
 private fun Reservation.allTrips(): List<VehicleTrip> =
     toCabinVehicleTrips + atCabinVehicleTrips + fromCabinVehicleTrips
 
-private fun Reservation.toVisit(today: LocalDate): ReservationVehicleTripVisit {
+private fun Reservation.toVisit(today: LocalDate, timeline: ReservationTimeline): ReservationVehicleTripVisit {
     val trips = allTrips()
 
     return ReservationVehicleTripVisit(
@@ -46,6 +50,7 @@ private fun Reservation.toVisit(today: LocalDate): ReservationVehicleTripVisit {
         endTime = endTime,
         startDate = startDate,
         endDate = endDate,
+        reservationOrderInYear = timeline.orderInYear(this),
         status = visitStatus(today),
         checkIn = checkIn?.let { VisitCheckInResponse(it.time, it.sourceName) },
         checkOut = checkOut?.let { VisitCheckOutResponse(it.time, it.sourceName) },

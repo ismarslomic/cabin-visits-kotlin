@@ -2896,6 +2896,7 @@
           "endTime",
           "startDate",
           "endDate",
+          "reservationOrderInYear",
           "status",
           "totals"
         ],
@@ -2928,6 +2929,11 @@
             "description": "Last day of the reservation: the UTC date of endTime.",
             "example": "2026-11-29",
             "format": "date"
+          },
+          "reservationOrderInYear": {
+            "type": "integer",
+            "description": "Order number of the reservation among the reservations that have started in the same year as its start date, sorted ascending on start date, starting at 1. For a reservation that has not started it is the number of reservations that have started in that year plus 1. Counts every reservation. The same value as reservationOrderInYear in GET /api/reservations.",
+            "example": 12
           },
           "status": {
             "type": "string",
