@@ -570,4 +570,5 @@ One call per UTC year (the year of `reservation.startDate`) gives the "Kjøring"
 - **Totals:** summed from unrounded values and rounded once (distance one decimal, driving time in whole minutes), so a group's minutes can differ by 1 from the visit total.
 - **Average speed:** the mean of the stored leg speeds, not distance divided by driving time (the vendor speed differs by about 3 km/h from that for archive trips).
 - **Year averages:** `avgToCabinMinutes` and `avgFromCabinMinutes` in the summary are the mean of the visits' `toCabin` / `fromCabin` `drivingMinutes`, over the visits that have such a group, in whole minutes (decimals dropped) and `null` when no visit has one.
+- **`reservationOrderInYear`:** the same number as in `GET /api/reservations`, from a `ReservationTimeline` over all reservations, including those outside the year and those without trips (the service reads the year window, then all reservations, like the reservation list).
 - **`visitCount`** only counts visits with trips, so it can be lower than the number of stays in `/api/stats`.

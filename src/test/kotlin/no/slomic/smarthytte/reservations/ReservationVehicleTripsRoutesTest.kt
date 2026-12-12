@@ -113,6 +113,25 @@ class ReservationVehicleTripsRoutesTest :
             }
         }
 
+        should("number the visits like GET /api/reservations") {
+            givenUsersAndTrips()
+
+            withApp {
+                val listed = Json.parseToJsonElement(get("/api/reservations", "a@example.com").bodyAsText()).jsonObject
+                val expected = listOf("previousReservations", "currentReservations", "nextReservations")
+                    .flatMap { listed.getValue(it).jsonArray }
+                    .map { it.jsonObject }
+                    .single { it.getValue("id").jsonPrimitive.content == "r2" }
+                    .getValue("reservationOrderInYear").jsonPrimitive.int
+                val visit = Json.parseToJsonElement(get("$PATH?year=2026", "a@example.com").bodyAsText())
+                    .jsonObject.getValue("visits").jsonArray.single().jsonObject
+
+                // r1 starts earlier in 2026 but has no trips, so it only counts in the order number
+                visit.getValue("reservationOrderInYear").jsonPrimitive.int shouldBe expected
+                expected shouldBe 2
+            }
+        }
+
         should("respond with an empty list for a year without visits") {
             givenUsersAndTrips()
 

@@ -43,13 +43,56 @@ private fun visit(
     fromCabinVehicleTrips = from,
 )
 
+private fun vehicleTrips(
+    year: Int,
+    reservations: List<Reservation>,
+    today: LocalDate,
+    all: List<Reservation> = reservations,
+) = toVehicleTripsResponse(
+    year = year,
+    reservations = reservations,
+    today = today,
+    timeline = ReservationTimeline(all, today),
+)
+
 class ReservationVehicleTripsTest :
     ShouldSpec({
         should("leave out reservations without trips and give an empty summary") {
-            val response = toVehicleTripsResponse(2026, listOf(visit()), today)
+            val response = vehicleTrips(2026, listOf(visit()), today)
 
             response.visits.shouldBeEmpty()
             response.summary shouldBe VehicleTripYearSummary(0, 0, 0.0, 0, null, null)
+        }
+
+        should("number visits like the reservation list, counting reservations outside the window and without trips") {
+            val t = trip("t", "2026-03-01T10:00:00Z", "2026-03-01T11:00:00Z")
+            val earlier = visit("a", start = "2026-01-10T16:00:00Z")
+            val withTrips = visit("b", start = "2026-03-01T16:00:00Z", to = listOf(t))
+            val lastYear = visit("c", start = "2025-12-01T16:00:00Z")
+
+            val response = vehicleTrips(2026, listOf(withTrips), today, all = listOf(lastYear, earlier, withTrips))
+
+            response.visits.single().reservationOrderInYear shouldBe 2
+        }
+
+        should("number an upcoming visit after the started reservations of its year") {
+            val t = trip("t", "2026-12-20T10:00:00Z", "2026-12-20T11:00:00Z")
+            val started = visit("a", start = "2026-01-10T16:00:00Z")
+            val upcoming = visit("b", start = "2026-12-20T16:00:00Z", to = listOf(t))
+
+            val response = vehicleTrips(2026, listOf(upcoming), today, all = listOf(started, upcoming))
+
+            response.visits.single().reservationOrderInYear shouldBe 2
+        }
+
+        should("break a tie on the same start date by id when numbering visits") {
+            val t = trip("t", "2026-03-01T10:00:00Z", "2026-03-01T11:00:00Z")
+            val first = visit("a", start = "2026-03-01T16:00:00Z", to = listOf(t))
+            val second = visit("b", start = "2026-03-01T16:00:00Z", to = listOf(t))
+
+            val response = vehicleTrips(2026, listOf(second, first), today)
+
+            response.visits.associate { it.id to it.reservationOrderInYear } shouldBe mapOf("a" to 1, "b" to 2)
         }
 
         should("only keep reservations that start in the UTC year") {
@@ -59,12 +102,12 @@ class ReservationVehicleTripsTest :
                 visit("first", start = "2026-01-01T00:00:00Z", to = listOf(t)),
             )
 
-            toVehicleTripsResponse(2026, reservations, today).visits.map { it.id } shouldBe listOf("first")
+            vehicleTrips(2026, reservations, today).visits.map { it.id } shouldBe listOf("first")
         }
 
         should("have only an atCabin group when only local trips exist") {
             val local = trip("l", "2026-11-28T10:00:00Z", "2026-11-28T10:10:00Z", km = 3.85, minutes = 10)
-            val visit = toVehicleTripsResponse(2026, listOf(visit(at = listOf(local))), today).visits.single()
+            val visit = vehicleTrips(2026, listOf(visit(at = listOf(local))), today).visits.single()
 
             visit.toCabin.shouldBeNull()
             visit.fromCabin.shouldBeNull()
@@ -75,7 +118,7 @@ class ReservationVehicleTripsTest :
         should("map one leg without stops") {
             val leg =
                 trip("t1", "2026-11-27T16:05:00Z", "2026-11-27T18:28:00Z", km = 118.94, minutes = 143, speed = 49.96)
-            val group = toVehicleTripsResponse(2026, listOf(visit(to = listOf(leg))), today)
+            val group = vehicleTrips(2026, listOf(visit(to = listOf(leg))), today)
                 .visits.single().toCabin.shouldNotBeNull()
 
             group.stops.shouldBeEmpty()
@@ -90,7 +133,7 @@ class ReservationVehicleTripsTest :
         should("make a stop between two legs and sort the legs by start") {
             val second = trip("b", "2026-11-27T18:09:00Z", "2026-11-27T19:00:00Z", "Flå", "Ullsåk", minutes = 51)
             val first = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T17:28:00Z", "Oslo", "Flå", minutes = 88)
-            val group = toVehicleTripsResponse(2026, listOf(visit(to = listOf(second, first))), today)
+            val group = vehicleTrips(2026, listOf(visit(to = listOf(second, first))), today)
                 .visits.single().toCabin.shouldNotBeNull()
 
             group.trips.map { it.id } shouldBe listOf("a", "b")
@@ -102,7 +145,7 @@ class ReservationVehicleTripsTest :
         should("clamp a negative stop to 0 and keep a missing stop city null") {
             val first = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T17:30:00Z", endCity = null)
             val second = trip("b", "2026-11-27T17:00:00Z", "2026-11-27T18:00:00Z")
-            val group = toVehicleTripsResponse(2026, listOf(visit(from = listOf(first, second))), today)
+            val group = vehicleTrips(2026, listOf(visit(from = listOf(first, second))), today)
                 .visits.single().fromCabin.shouldNotBeNull()
 
             group.stops shouldBe listOf(TripStop(city = null, minutes = 0))
@@ -111,7 +154,7 @@ class ReservationVehicleTripsTest :
         should("give null cities and points for a leg without them, and keep the data quality") {
             val leg = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T17:00:00Z", null, null)
                 .copy(dataQuality = DataQuality.PLACE_MISSING, startAddress = null, endAddress = null)
-            val group = toVehicleTripsResponse(2026, listOf(visit(to = listOf(leg))), today)
+            val group = vehicleTrips(2026, listOf(visit(to = listOf(leg))), today)
                 .visits.single().toCabin.shouldNotBeNull()
 
             group.startCity.shouldBeNull()
@@ -123,7 +166,7 @@ class ReservationVehicleTripsTest :
         should("map coordinates") {
             val leg = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T17:00:00Z")
                 .copy(startPoint = GeoPoint(59.9, 10.7), endPoint = GeoPoint(60.4, 9.4))
-            val mapped = toVehicleTripsResponse(2026, listOf(visit(to = listOf(leg))), today)
+            val mapped = vehicleTrips(2026, listOf(visit(to = listOf(leg))), today)
                 .visits.single().toCabin.shouldNotBeNull().trips.single()
 
             mapped.startPoint shouldBe TripStartPointResponse(59.9, 10.7)
@@ -132,7 +175,7 @@ class ReservationVehicleTripsTest :
 
         should("handle a zero driving time") {
             val leg = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T16:00:00Z", km = 0.0, minutes = 0, speed = 0.0)
-            val totals = toVehicleTripsResponse(2026, listOf(visit(to = listOf(leg))), today).visits.single().totals
+            val totals = vehicleTrips(2026, listOf(visit(to = listOf(leg))), today).visits.single().totals
 
             totals shouldBe VisitTripTotals(tripCount = 1, distanceKm = 0.0, drivingMinutes = 0, averageSpeedKmh = 0.0)
         }
@@ -141,7 +184,7 @@ class ReservationVehicleTripsTest :
             // 0.04 + 0.04 = 0.08 -> 0.1 once, not 0.0 + 0.0
             val a = trip("a", "2026-11-27T16:00:00Z", "2026-11-27T16:10:00Z", km = 0.04, minutes = 1, speed = 40.0)
             val b = trip("b", "2026-11-27T17:00:00Z", "2026-11-27T17:10:00Z", km = 0.04, minutes = 1, speed = 61.0)
-            val response = toVehicleTripsResponse(2026, listOf(visit(to = listOf(a), from = listOf(b))), today)
+            val response = vehicleTrips(2026, listOf(visit(to = listOf(a), from = listOf(b))), today)
             val visit = response.visits.single()
 
             visit.toCabin.shouldNotBeNull().distanceKm shouldBe 0.0
@@ -157,7 +200,7 @@ class ReservationVehicleTripsTest :
                 visit("a", start = "2026-03-01T16:00:00Z", to = listOf(t)),
                 visit("c", start = "2026-05-01T16:00:00Z", from = listOf(t)),
             )
-            val response = toVehicleTripsResponse(2026, reservations, today)
+            val response = vehicleTrips(2026, reservations, today)
 
             response.visits.map { it.id } shouldBe listOf("c", "a", "b")
             response.visits.shouldHaveSize(3)
@@ -180,7 +223,7 @@ class ReservationVehicleTripsTest :
                 visit("b", start = "2026-05-01T16:00:00Z", to = listOf(long)),
                 visit("c", start = "2026-06-01T16:00:00Z", at = listOf(short)),
             )
-            val summary = toVehicleTripsResponse(2026, reservations, today).summary
+            val summary = vehicleTrips(2026, reservations, today).summary
 
             // (100 + 121) / 2 = 110.5 -> 110, decimals dropped; the visit without to/from trips is not counted
             summary.avgToCabinMinutes shouldBe 110
@@ -189,7 +232,7 @@ class ReservationVehicleTripsTest :
 
         should("give no average when no visit has trips to or from the cabin") {
             val local = trip("l", "2026-03-01T10:00:00Z", "2026-03-01T10:10:00Z")
-            val summary = toVehicleTripsResponse(2026, listOf(visit(at = listOf(local))), today).summary
+            val summary = vehicleTrips(2026, listOf(visit(at = listOf(local))), today).summary
 
             summary.avgToCabinMinutes.shouldBeNull()
             summary.avgFromCabinMinutes.shouldBeNull()
@@ -207,7 +250,7 @@ class ReservationVehicleTripsTest :
                 sourceName = CheckInOutSource.CHECK_IN_SENSOR,
                 sourceId = "s",
             )
-            val mapped = toVehicleTripsResponse(2026, listOf(reservation), today).visits.single()
+            val mapped = vehicleTrips(2026, listOf(reservation), today).visits.single()
 
             mapped.status shouldBe VisitStatus.COMPLETED
             mapped.checkIn shouldBe
