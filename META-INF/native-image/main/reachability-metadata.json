@@ -2595,6 +2595,12 @@
       "type": "com.sksamuel.hoplite.parsers.PropsParser"
     },
     {
+      "type": "com.sksamuel.hoplite.preprocessor.EnvOrSystemPropertyPreprocessor"
+    },
+    {
+      "type": "com.sksamuel.hoplite.preprocessor.RandomPreprocessor"
+    },
+    {
       "type": "com.sksamuel.hoplite.yaml.YamlParser"
     },
     {
