@@ -4593,6 +4593,46 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.skirides.MonthlySkiDaysCount",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.MonthlySkiDaysCount$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.MonthlySkiDaysCount$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideBestDay",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideBestDay$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideBestDay$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.skirides.SkiRideDayStatEntity",
       "methods": [
         {
@@ -4675,6 +4715,26 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonEntryResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonEntryResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonEntryResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonResponse",
       "fields": [
         {
@@ -4687,6 +4747,26 @@
     },
     {
       "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekEntryResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekEntryResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekEntryResponse$Companion",
       "methods": [
         {
           "name": "serializer",

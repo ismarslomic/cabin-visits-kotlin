@@ -4,8 +4,10 @@ import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
 import kotlin.time.Instant
 
 private fun stat(guestId: String, date: String, dropheight: Int, seasonId: Int = 31) = SkiRideDayStat(
@@ -15,6 +17,10 @@ private fun stat(guestId: String, date: String, dropheight: Int, seasonId: Int =
     seasonId = seasonId,
     sourceUpdatedTime = Instant.parse("2026-12-06T02:16:43Z"),
 )
+
+private fun List<GuestPeriodTotal>.dropheights() = map { it.guestId to it.dropheight }
+
+private fun total(vararg rows: SkiRideDayStat) = rows.toList().toPeriodTotal("ola")
 
 class SkiRideAggregationTest :
     ShouldSpec({
@@ -45,9 +51,9 @@ class SkiRideAggregationTest :
                     stat("kari", "2026-12-05", 3),
                 ).totalsPerWeek()
 
-                totals.getValue(2026 to 49) shouldContainExactlyInAnyOrder
-                    listOf(GuestTotal("ola", 120), GuestTotal("kari", 3))
-                totals.getValue(2026 to 50) shouldContainExactly listOf(GuestTotal("ola", 1000))
+                totals.getValue(2026 to 49).dropheights() shouldContainExactlyInAnyOrder
+                    listOf("ola" to 120, "kari" to 3)
+                totals.getValue(2026 to 50).dropheights() shouldContainExactly listOf("ola" to 1000)
             }
 
             should("use the week-based year around New Year") {
@@ -58,8 +64,8 @@ class SkiRideAggregationTest :
                 )
                     .totalsPerWeek()
 
-                totals.getValue(2026 to 53) shouldContainExactly listOf(GuestTotal("ola", 12))
-                totals.getValue(2027 to 1) shouldContainExactly listOf(GuestTotal("ola", 1))
+                totals.getValue(2026 to 53).dropheights() shouldContainExactly listOf("ola" to 12)
+                totals.getValue(2027 to 1).dropheights() shouldContainExactly listOf("ola" to 1)
             }
         }
 
@@ -72,9 +78,87 @@ class SkiRideAggregationTest :
                     stat("kari", "2026-12-08", 5, seasonId = 31),
                 ).totalsPerSeason()
 
-                totals.getValue(31) shouldContainExactlyInAnyOrder
-                    listOf(GuestTotal("ola", 1010), GuestTotal("kari", 5))
-                totals.getValue(29) shouldContainExactly listOf(GuestTotal("ola", 400))
+                totals.getValue(31).dropheights() shouldContainExactlyInAnyOrder listOf("ola" to 1010, "kari" to 5)
+                totals.getValue(29).dropheights() shouldContainExactly listOf("ola" to 400)
+            }
+        }
+
+        context("toPeriodTotal") {
+            should("count a ski day for every day with a dropheight above zero, and not a day of zero") {
+                val total = total(stat("ola", "2026-12-05", 100), stat("ola", "2026-12-06", 0))
+
+                total.skiDays shouldBe 1
+                total.dropheight shouldBe 100
+            }
+
+            should("find the best day, the earliest of equal days") {
+                val total = total(
+                    stat("ola", "2026-12-07", 900),
+                    stat("ola", "2026-12-05", 900),
+                    stat("ola", "2026-12-06", 100),
+                )
+
+                total.bestDay shouldBe BestDay(LocalDate(2026, 12, 5), 900)
+            }
+
+            should("count the ski days per month in the order of the dates") {
+                val total = total(
+                    stat("ola", "2027-01-10", 1),
+                    stat("ola", "2026-12-05", 1),
+                    stat("ola", "2026-12-06", 1),
+                    stat("ola", "2026-12-07", 0),
+                )
+
+                total.skiDaysPerMonth.toList() shouldContainExactly listOf(Month.DECEMBER to 2, Month.JANUARY to 1)
+            }
+
+            should("have no best day, no month and no average when there is no ski day") {
+                val total = total(stat("ola", "2026-12-05", 0))
+
+                total.skiDays shouldBe 0
+                total.bestDay.shouldBeNull()
+                total.avgDropheightPerSkiDay().shouldBeNull()
+                total.avgSkiDaysPerMonth().shouldBeNull()
+                total.monthMostSkiDays().shouldBeNull()
+                total.monthFewestSkiDays().shouldBeNull()
+            }
+        }
+
+        context("the derived statistics of a period") {
+            val total = total(
+                stat("ola", "2026-11-20", 3000),
+                stat("ola", "2026-12-05", 4000),
+                stat("ola", "2026-12-06", 5000),
+                stat("ola", "2026-12-07", 4001),
+                stat("ola", "2027-01-09", 1000),
+            )
+
+            should("give the average dropheight per ski day in whole metres") {
+                total.avgDropheightPerSkiDay() shouldBe 3400
+            }
+
+            should("give the average ski days per month over the months with a ski day, with one decimal") {
+                // 5 ski days in 3 months
+                total.avgSkiDaysPerMonth() shouldBe 1.7
+            }
+
+            should("give the month with the most ski days") {
+                total.monthMostSkiDays() shouldBe MonthSkiDays(month = Month.DECEMBER, skiDays = 3)
+            }
+
+            should("give the earliest month of equal months for the most ski days, also across a year change") {
+                val tied = total(
+                    stat("ola", "2027-01-09", 1),
+                    stat("ola", "2027-01-10", 1),
+                    stat("ola", "2026-12-05", 1),
+                    stat("ola", "2026-12-06", 1),
+                )
+
+                tied.monthMostSkiDays() shouldBe MonthSkiDays(month = Month.DECEMBER, skiDays = 2)
+            }
+
+            should("give the earliest month of equal months for the fewest ski days") {
+                total.monthFewestSkiDays() shouldBe MonthSkiDays(month = Month.NOVEMBER, skiDays = 1)
             }
         }
 

@@ -13,16 +13,16 @@ data class PositionedTotal(val guestId: String, val dropheight: Int, val positio
 fun List<SkiRideDayStat>.totalsPerDay(): Map<LocalDate, List<GuestTotal>> = groupBy { it.date }
     .mapValues { (_, days) -> days.map { GuestTotal(it.guestId, it.dropheight) } }
 
-/** The summed dropheight of every guest per ISO week, keyed by the week-based year and the week number. */
-fun List<SkiRideDayStat>.totalsPerWeek(): Map<Pair<Int, Int>, List<GuestTotal>> = groupBy { it.date.isoWeekId() }
-    .mapValues { (_, days) -> days.sumPerGuest() }
+/** The total of every guest per ISO week, keyed by the week-based year and the week number. */
+fun List<SkiRideDayStat>.totalsPerWeek(): Map<Pair<Int, Int>, List<GuestPeriodTotal>> =
+    groupBy { it.date.isoWeekId() }.mapValues { (_, days) -> days.totalPerGuest() }
 
-/** The summed dropheight of every guest per season. */
-fun List<SkiRideDayStat>.totalsPerSeason(): Map<Int, List<GuestTotal>> = groupBy { it.seasonId }
-    .mapValues { (_, days) -> days.sumPerGuest() }
+/** The total of every guest per season. */
+fun List<SkiRideDayStat>.totalsPerSeason(): Map<Int, List<GuestPeriodTotal>> =
+    groupBy { it.seasonId }.mapValues { (_, days) -> days.totalPerGuest() }
 
-private fun List<SkiRideDayStat>.sumPerGuest(): List<GuestTotal> = groupBy { it.guestId }
-    .map { (guestId, days) -> GuestTotal(guestId, days.sumOf { it.dropheight }) }
+private fun List<SkiRideDayStat>.totalPerGuest(): List<GuestPeriodTotal> =
+    groupBy { it.guestId }.map { (guestId, days) -> days.toPeriodTotal(guestId) }
 
 /**
  * Ranks the guests of one period by dropheight, highest first. Equal values share a position and the next position is
