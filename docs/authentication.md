@@ -65,6 +65,7 @@ before.
 | `GET /api/reservations/vehicle-trips?year=`                                        | yes, **also API key (service)** | yes                     | yes                      | no (`403`, plain text)   |
 | `POST /api/reservations`, `PUT /api/reservations/{id}`, `DELETE /api/reservations/{id}` | yes                        | yes                     | yes                      | no                       |
 | `GET /api/issues`, `GET /api/issues/unread-count`, `PUT /api/issues/{id}`              | yes                             | yes                     | no                       | no                       |
+| `GET /api/stats/ski-rides?from=&to=`                                                | yes, **also API key (service)** | yes                     | yes                      | no (`403`)               |
 | Other `GET /api/stats/**`                                                          | yes                             | yes                     | yes                      | yes                      |
 | `/`, `/metrics`, `/openapi.json`                                                   | no (unchanged)                  |                         |                          |                          |
 
@@ -112,6 +113,15 @@ no owner concept). A guest without a role has no access.
 The messages can hold technical details (the JLR device login link and code), so the routes are `authorized(AppRole.ADMIN)` with the default
 `allowService = false`: the MagicMirror API key gets `403`. `PUT` records the admin's `guest.id` in `issue.updated_by`. An unknown or non-numeric id is `404`
 (`NOT_FOUND`), a stale `version` is `412` (`VERSION_MISMATCH`), an invalid `read`, `status` or `limit` filter is `400` (`INVALID_REQUEST`).
+
+**Ski ride stats** (dropheight per day of the family, see `docs/solution_architecture.md`)
+
+| Operation                                                              | ADMIN | FAMILY_USER | GUEST_USER | Service (API key) |
+|:-----------------------------------------------------------------------|:------|:------------|:-----------|:------------------|
+| Read (`GET /api/stats/ski-rides?from=&to=`)                             | yes   | yes         | no         | yes               |
+
+The route is `authorized(AppRole.ADMIN, AppRole.FAMILY_USER, allowService = true)`: the smart mirror calls it with its API key, and a `GUEST_USER` gets `403`.
+A missing or invalid `from` or `to`, `to` not after `from`, or a window over 366 days is `400` (`INVALID_REQUEST`). There is no write route: the data comes from the sync.
 
 Only `ADMIN` may change `email`, `isFamily` and `role`.
 

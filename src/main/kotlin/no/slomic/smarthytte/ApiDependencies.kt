@@ -10,6 +10,9 @@ import no.slomic.smarthytte.guests.GuestQueryService
 import no.slomic.smarthytte.issues.IssueService
 import no.slomic.smarthytte.issues.SqliteIssueRepository
 import no.slomic.smarthytte.reservations.ReservationService
+import no.slomic.smarthytte.skirides.SkiRideStatsQueryService
+import no.slomic.smarthytte.skirides.SqliteSkiRideDayStatRepository
+import no.slomic.smarthytte.skirides.SqliteSkiRideSeasonRepository
 import no.slomic.smarthytte.statistics.StatsService
 
 /**
@@ -27,4 +30,9 @@ class ApiDependencies(
     val cloudflareAccess: CloudflareAccessConfig?,
     val apiKeys: ApiKeyConfig = ApiKeyConfig(emptyMap()),
     val issueService: IssueService = IssueService(SqliteIssueRepository()),
+    val skiRideStatsQueryService: SkiRideStatsQueryService = SkiRideStatsQueryService(
+        dayStatRepository = SqliteSkiRideDayStatRepository(),
+        seasonRepository = SqliteSkiRideSeasonRepository(),
+        guestQueryService = guestQueryService,
+    ),
 )

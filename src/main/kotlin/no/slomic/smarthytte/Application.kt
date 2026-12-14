@@ -54,6 +54,7 @@ import no.slomic.smarthytte.properties.InfluxDbPropertiesHolder
 import no.slomic.smarthytte.properties.JlrPropertiesHolder
 import no.slomic.smarthytte.properties.KtorPropertiesHolder
 import no.slomic.smarthytte.properties.PlacesPropertiesHolder
+import no.slomic.smarthytte.properties.SkiRideStatsPropertiesHolder
 import no.slomic.smarthytte.properties.loadProperties
 import no.slomic.smarthytte.reservations.ReservationRepository
 import no.slomic.smarthytte.reservations.ReservationService
@@ -64,6 +65,11 @@ import no.slomic.smarthytte.sensors.checkinouts.CheckInOutSensorQueryService
 import no.slomic.smarthytte.sensors.checkinouts.CheckInOutSensorRepository
 import no.slomic.smarthytte.sensors.checkinouts.CheckInOutSensorService
 import no.slomic.smarthytte.sensors.checkinouts.SqliteCheckInOutSensorRepository
+import no.slomic.smarthytte.skirides.FINAL_AFTER_DAYS
+import no.slomic.smarthytte.skirides.SkiRideStatsService
+import no.slomic.smarthytte.skirides.configureSkiRideStatsRoutes
+import no.slomic.smarthytte.skirides.createSkiRideStatsService
+import no.slomic.smarthytte.skirides.launchSkiRideStatsSync
 import no.slomic.smarthytte.statistics.StatsService
 import no.slomic.smarthytte.statistics.calculator.guestDaysRankComparator
 import no.slomic.smarthytte.statistics.configureOpenApi
@@ -152,6 +158,13 @@ fun Application.module() {
     val appUserService = AppUserService(guestQueryService)
     val guestProfileService = GuestProfileService(guestRepository)
     val guestAdminService = GuestAdminService(guestRepository)
+    val skiRideStatsService = createSkiRideStatsService(
+        properties = loadProperties<SkiRideStatsPropertiesHolder>().skiRideStats,
+        httpClient = httpClient,
+        syncCheckpointService = syncCheckpointService,
+        issueReporter = issueReporter,
+        guestQueryService = guestQueryService,
+    )
 
     // An empty database gets its first admin from BOOTSTRAP_ADMIN_*, before requests are handled
     runBlocking {
@@ -172,6 +185,7 @@ fun Application.module() {
         vehicleTripService,
         checkInOutSensorService,
         checkInOutService,
+        skiRideStatsService,
         meterRegistry,
         issueReporter,
     )
@@ -241,6 +255,7 @@ fun Application.configureApiRoutes(dependencies: ApiDependencies) {
     configureReservationRoutes(dependencies.reservationService)
     configureStatsRoutes(dependencies.statsService)
     configureIssueRoutes(dependencies.issueService)
+    configureSkiRideStatsRoutes(dependencies.skiRideStatsQueryService)
     configureOpenApi()
 }
 
@@ -275,6 +290,7 @@ fun Application.startBackgroundSync(
     vehicleTripService: VehicleTripService,
     checkInOutSensorService: CheckInOutSensorService,
     checkInOutService: CheckInOutService,
+    skiRideStatsService: SkiRideStatsService,
     meterRegistry: MeterRegistry,
     issueReporter: IssueReporter,
 ) {
@@ -315,6 +331,15 @@ fun Application.startBackgroundSync(
             delay(duration = checkInOutSyncFrequency)
         }
     }
+
+    val skiRideStatsFrequency = loadProperties<SkiRideStatsPropertiesHolder>().skiRideStats.sync.frequencyMinutes
+    schedulerScope.launchSkiRideStatsSync(
+        service = skiRideStatsService,
+        frequency = skiRideStatsFrequency.minutes,
+        isDaytime = ::isDaytime,
+        // The last day of a stay is final after FINAL_AFTER_DAYS days, and is fetched once more then
+        isWithinReservationWindow = { reservationService.isWithinReservationWindow(daysAfterEnd = FINAL_AFTER_DAYS) },
+    )
 
     // Push the reservation changes in the calendar outbox to Google Calendar
     startCalendarOutboxDrain(reservationService, meterRegistry, issueReporter)

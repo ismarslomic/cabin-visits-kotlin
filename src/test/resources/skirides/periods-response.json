@@ -1,0 +1,19 @@
+{
+  "seasons": [
+    {
+      "id": "30",
+      "name": "2025 summer",
+      "type": "Summer",
+      "weeks": [ { "id": "3130", "year": 2026, "weekNumber": 30, "days": ["2026-07-20", "2026-07-21"] } ]
+    },
+    {
+      "id": "31",
+      "name": "2026/2027",
+      "type": "Winter",
+      "weeks": [
+        { "id": "3149", "year": 2026, "weekNumber": 49, "days": ["2026-12-05", "2026-12-04"] },
+        { "id": "3150", "year": 2026, "weekNumber": 50, "days": ["2026-12-13"] }
+      ]
+    }
+  ]
+}

@@ -40,6 +40,9 @@ fun LocalDate.isoWeekId(): Pair<Int, Int> {
     return weekBasedYear to weekOfYear
 }
 
+/** The Monday of the ISO week of this date. */
+fun LocalDate.startOfIsoWeek(): LocalDate = minus(DatePeriod(days = dayOfWeek.ordinal))
+
 fun LocalTime.minutesOfDay(): Int = this.hour * MINUTES_PER_HOUR + this.minute
 
 fun firstDayOfYear(year: Int): LocalDate = LocalDate(year = year, month = Month.JANUARY, day = 1)

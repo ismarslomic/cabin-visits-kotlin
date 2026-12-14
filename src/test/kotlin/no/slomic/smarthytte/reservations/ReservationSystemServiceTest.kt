@@ -39,6 +39,13 @@ class ReservationSystemServiceTest :
             service.isWithinReservationWindow(Instant.parse("2026-04-13T13:00:01Z")) shouldBe false
         }
 
+        "isWithinReservationWindow should reach the given number of days after the end" {
+            givenReservations(guests, reservations)
+
+            service.isWithinReservationWindow(Instant.parse("2026-04-14T13:00:00Z"), daysAfterEnd = 2) shouldBe true
+            service.isWithinReservationWindow(Instant.parse("2026-04-14T13:00:01Z"), daysAfterEnd = 2) shouldBe false
+        }
+
         "isWithinReservationWindow should be false without reservations, and use the clock by default" {
             service.isWithinReservationWindow() shouldBe false
         }

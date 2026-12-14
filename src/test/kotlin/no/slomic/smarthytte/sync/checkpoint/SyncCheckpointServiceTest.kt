@@ -3,6 +3,7 @@ package no.slomic.smarthytte.sync.checkpoint
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.datetime.LocalDate
 import no.slomic.smarthytte.utils.TestDbSetup
 import kotlin.time.Instant
 
@@ -51,5 +52,25 @@ class SyncCheckpointServiceTest :
 
         "should return null if no checkpoint exists for check in/out sensor" {
             syncCheckpointService.checkpointForCheckInOutSensor().shouldBeNull()
+        }
+
+        "should return null if no checkpoint exists for ski ride stats" {
+            syncCheckpointService.checkpointForSkiRideStats().shouldBeNull()
+        }
+
+        "should store and update the checkpoint for ski ride stats as a date" {
+            syncCheckpointService.addOrUpdateCheckpointForSkiRideStats(LocalDate(2026, 12, 5))
+            syncCheckpointService.checkpointForSkiRideStats() shouldBe LocalDate(2026, 12, 5)
+
+            syncCheckpointService.addOrUpdateCheckpointForSkiRideStats(LocalDate(2026, 12, 12))
+            syncCheckpointService.checkpointForSkiRideStats() shouldBe LocalDate(2026, 12, 12)
+        }
+
+        "should keep the checkpoints of the vehicle trips and the ski ride stats apart" {
+            syncCheckpointService.addOrUpdateCheckpointForVehicleTrips(LocalDate(2026, 1, 1))
+            syncCheckpointService.addOrUpdateCheckpointForSkiRideStats(LocalDate(2026, 12, 5))
+
+            syncCheckpointService.checkpointForVehicleTrips() shouldBe LocalDate(2026, 1, 1)
+            syncCheckpointService.checkpointForSkiRideStats() shouldBe LocalDate(2026, 12, 5)
         }
     })

@@ -58,6 +58,18 @@ with the `-e` option:
 | `JLR_VIN`                                    | Yes      | N/A                    | VIN of the vehicle to read trips for. |
 | `JLR_PRIVATE_KEY`                            | Yes      | N/A                    | Unencrypted RSA private key (PEM, PKCS#8 or PKCS#1, at least 2048 bits) of the credential. A literal `\n` can replace the line breaks. A secret. It is read at startup, so it must be a valid key also when `VEHICLE_TRIP_SYNC_ENABLED` is `false`. |
 | `JLR_FETCH_INTERVAL_HOURS`                   | No       | 12                     | Outside the reservation window, vehicle trips are fetched when the last fetch is this many hours old. |
+| `SKI_RIDE_STATS_SYNC_ENABLED`                | No       | `false`                | Enable the sync of the dropheight per day of the family from the ski resort app API, and its initial load. See [DEVELOPER.md](DEVELOPER.md#ski-ride-stats-dropheight-per-day). |
+| `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`           | No       | `15`                   | Minutes between two passes of the ski ride stats sync. |
+| `SKI_RIDE_STATS_API_BASE_URL`, `SKI_RIDE_STATS_AUTH_BASE_URL` | No | N/A          | Hosts of the ski resort app API and of its auth server. |
+| `SKI_RIDE_STATS_TOKEN_PATH`, `SKI_RIDE_STATS_DAY_PATH`, `SKI_RIDE_STATS_PERIODS_PATH` | No | N/A | Paths of the token endpoint, the day leaderboard (with `{date}`) and the list of periods. |
+| `SKI_RIDE_STATS_CLIENT_ID`                   | No       | N/A                    | OAuth client id (a public client). |
+| `SKI_RIDE_STATS_REFRESH_TOKEN`               | No       | N/A                    | First refresh token, read only while the table `ski_ride_token` is empty. A secret. |
+| `SKI_RIDE_STATS_SCOPE`                       | No       | N/A                    | Scope the app sends with a token refresh, space separated. Left out when empty. |
+| `SKI_RIDE_STATS_INSTANCE_ID`                 | No       | N/A                    | App instance id header. A secret. |
+| `SKI_RIDE_STATS_USER_AGENT`, `SKI_RIDE_STATS_APP_VERSION` | No | N/A             | App headers (a header that is empty is left out). |
+| `SKI_RIDE_STATS_PROFILES`                    | No       | N/A                    | `profileId:guestId,...` of the family. Only these profiles are stored, friends never. Required when the sync is on, together with the hosts, paths and client id. |
+| `SKI_RIDE_STATS_WINTER_START`, `SKI_RIDE_STATS_WINTER_END` | No | `11-01`, `05-31` | The winter window as `MM-dd`. It wraps over New Year when the start is after the end; start equal to end is rejected. Days outside it are not fetched by the regular sync. |
+| `SKI_RIDE_STATS_INITIAL_LOAD_FROM_SEASON_ID` | No       | `17`                   | First season of the initial load (17 is winter 2019/2020). |
 | `HOME_LATITUDE`, `HOME_LONGITUDE`            | Yes      | N/A                    | Position of the home. A trip start or end within `HOME_RADIUS_METERS` of it is the city `Oslo`, without a place lookup. |
 | `HOME_ADDRESS`                               | Yes      | N/A                    | Address stored for trips at the home, e.g. `Street 1, 0123 Oslo, Norge`. |
 | `HOME_RADIUS_METERS`                         | No       | 200                    | Radius around the home. |

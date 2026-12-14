@@ -1740,6 +1740,79 @@
           }
         ]
       }
+    },
+    "/api/stats/ski-rides": {
+      "get": {
+        "operationId": "getSkiRideStats",
+        "tags": [
+          "Ski rides"
+        ],
+        "summary": "Dropheight of the family per day, week and season",
+        "description": "Admin, family user and the service user (the smart mirror). The vertical drop in metres of the family members that skied in the window, per day, with the total of every ISO week and every season that has a day in the window (the totals count the whole week or season, also outside the window). Every day, week and season lists the members sorted by position among the family (highest dropheight first, equal values share a position). The data comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member who did not ski in the window is not listed. Errors are JSON with a code and a message.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the window (inclusive), a resort date yyyy-MM-dd.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-01"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Day after the last day of the window (exclusive), a resort date yyyy-MM-dd. Must be after from, and at most 366 days after it.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-15"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "from or to is missing or not a date (yyyy-MM-dd), to is not after from, or the window is longer than 366 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The days, weeks and seasons of the window, each with the members sorted by position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkiRideStatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The Cloudflare Access token or the API key is missing or invalid."
+          },
+          "403": {
+            "description": "The caller is a guest user, or has no role in the application."
+          },
+          "503": {
+            "description": "Cloudflare Access is not configured for the application."
+          }
+        },
+        "security": [
+          {
+            "cloudflare-access": []
+          },
+          {
+            "api-key": []
+          }
+        ]
+      }
     }
   },
   "webhooks": {},
@@ -5167,7 +5240,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable code of the problem, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED or CHECK_IN_OUT_FAILED. Clients map it to their own texts.",
+            "description": "Stable code of the problem, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
             "example": "PLACE_MISSING",
             "enum": [
               "JLR_APPROVAL_REQUIRED",
@@ -5181,7 +5254,11 @@
               "CALENDAR_EVENT_NOT_CREATABLE",
               "CALENDAR_OUTBOX_STUCK",
               "SENSOR_FETCH_FAILED",
-              "CHECK_IN_OUT_FAILED"
+              "CHECK_IN_OUT_FAILED",
+              "SKI_RIDE_STATS_AUTH_FAILED",
+              "SKI_RIDE_STATS_REQUEST_FAILED",
+              "SKI_RIDE_STATS_FETCH_FAILED",
+              "SKI_RIDE_STATS_SEASONS_FAILED"
             ]
           },
           "key": {
@@ -5298,6 +5375,370 @@
             "type": "boolean",
             "description": "True marks the issue as read, false marks it as unread.",
             "example": true
+          }
+        }
+      },
+      "SkiRideStatsEntryResponse": {
+        "type": "object",
+        "title": "SkiRideStatsEntryResponse",
+        "required": [
+          "guestId",
+          "firstName",
+          "lastName",
+          "dropheight",
+          "position"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "description": "Identifier of the guest, the same as guestId in GET /api/guests.",
+            "example": "ola.nordmann"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name of the guest.",
+            "example": "Ola"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name of the guest.",
+            "example": "Nordmann"
+          },
+          "dropheight": {
+            "type": "integer",
+            "description": "Vertical drop in metres of the guest in the period (a day, a week or a season).",
+            "example": 3682
+          },
+          "position": {
+            "type": "integer",
+            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "example": 1
+          }
+        }
+      },
+      "SkiRideStatsDayResponse": {
+        "type": "object",
+        "title": "SkiRideStatsDayResponse",
+        "required": [
+          "date",
+          "entries"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The resort date, yyyy-MM-dd, as the ski resort app gives it, with no conversion.",
+            "example": "2026-12-05",
+            "format": "date"
+          },
+          "entries": {
+            "type": "array",
+            "description": "The members that skied that day, sorted by position, then first name.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsEntryResponse"
+            }
+          }
+        }
+      },
+      "SkiRideBestDay": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "SkiRideBestDay",
+        "description": "The ski day with the highest dropheight of a guest in a week or a season (the earliest of equal days). The property is null when the guest has no ski day.",
+        "required": [
+          "date",
+          "dropheight"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The resort date, yyyy-MM-dd, as the ski resort app gives it, with no conversion.",
+            "example": "2026-12-05",
+            "format": "date"
+          },
+          "dropheight": {
+            "type": "integer",
+            "description": "Vertical drop in metres on that day.",
+            "example": 9500
+          }
+        }
+      },
+      "SkiRideStatsWeekEntryResponse": {
+        "type": "object",
+        "title": "SkiRideStatsWeekEntryResponse",
+        "required": [
+          "guestId",
+          "firstName",
+          "lastName",
+          "dropheight",
+          "position",
+          "skiDays",
+          "comparedToPreviousWeek"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "description": "Identifier of the guest, the same as guestId in GET /api/guests.",
+            "example": "ola.nordmann"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name of the guest.",
+            "example": "Ola"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name of the guest.",
+            "example": "Nordmann"
+          },
+          "dropheight": {
+            "type": "integer",
+            "description": "Vertical drop in metres of the guest in the whole week.",
+            "example": 21500
+          },
+          "position": {
+            "type": "integer",
+            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "example": 1
+          },
+          "skiDays": {
+            "type": "integer",
+            "description": "Number of days in the week on which the guest skied (a dropheight above zero).",
+            "example": 3
+          },
+          "comparedToPreviousWeek": {
+            "type": "integer",
+            "description": "Ski days of this week minus the ski days of the guest in the week before. Positive means more ski days than the week before. A week before without a stored day counts as zero.",
+            "example": 1
+          },
+          "avgDropheightPerSkiDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Average dropheight in metres of a ski day in the week, rounded to whole metres. Null if the guest has no ski day.",
+            "example": 7167
+          },
+          "maxDropheightInDay": {
+            "$ref": "#/components/schemas/SkiRideBestDay"
+          }
+        }
+      },
+      "SkiRideStatsWeekResponse": {
+        "type": "object",
+        "title": "SkiRideStatsWeekResponse",
+        "required": [
+          "weekYear",
+          "weekNumber",
+          "entries"
+        ],
+        "properties": {
+          "weekYear": {
+            "type": "integer",
+            "description": "The ISO week-based year of the week. It can differ from the year of the dates around New Year.",
+            "example": 2026
+          },
+          "weekNumber": {
+            "type": "integer",
+            "description": "The ISO week number, from 1 to 53. A week starts on Monday.",
+            "example": 49
+          },
+          "entries": {
+            "type": "array",
+            "description": "The members that skied in the week, sorted by position, then first name.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsWeekEntryResponse"
+            }
+          }
+        }
+      },
+      "MonthlySkiDaysCount": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "MonthlySkiDaysCount",
+        "description": "The ski days of a guest in one month of a season. It is used for the month with the most ski days and for the month with the fewest ski days among the months in which the guest skied at least once (the earliest month of equal months). The property is null when the guest has no ski day.",
+        "required": [
+          "monthNumber",
+          "monthName",
+          "skiDays"
+        ],
+        "properties": {
+          "monthNumber": {
+            "type": "integer",
+            "description": "Month number (1 = January, 12 = December).",
+            "example": 12
+          },
+          "monthName": {
+            "type": "string",
+            "description": "Month name in English, for example \"December\".",
+            "example": "December"
+          },
+          "skiDays": {
+            "type": "integer",
+            "description": "Number of ski days in this month.",
+            "example": 8
+          }
+        }
+      },
+      "SkiRideStatsSeasonEntryResponse": {
+        "type": "object",
+        "title": "SkiRideStatsSeasonEntryResponse",
+        "required": [
+          "guestId",
+          "firstName",
+          "lastName",
+          "dropheight",
+          "position",
+          "skiDays"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "description": "Identifier of the guest, the same as guestId in GET /api/guests.",
+            "example": "ola.nordmann"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name of the guest.",
+            "example": "Ola"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name of the guest.",
+            "example": "Nordmann"
+          },
+          "dropheight": {
+            "type": "integer",
+            "description": "Vertical drop in metres of the guest in the whole season.",
+            "example": 215000
+          },
+          "position": {
+            "type": "integer",
+            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "example": 1
+          },
+          "skiDays": {
+            "type": "integer",
+            "description": "Number of days in the season on which the guest skied (a dropheight above zero).",
+            "example": 24
+          },
+          "comparedToPreviousSeason": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Ski days of this season minus the ski days of the guest in the previous winter season (the season number minus 2). Positive means more ski days than last season. Null when no day of the previous season is stored for the family; a guest who did not ski then counts as zero.",
+            "example": 4
+          },
+          "avgDropheightPerSkiDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Average dropheight in metres of a ski day in the season, rounded to whole metres. Null if the guest has no ski day.",
+            "example": 8958
+          },
+          "maxDropheightInDay": {
+            "$ref": "#/components/schemas/SkiRideBestDay"
+          },
+          "avgSkiDaysPerMonth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Average number of ski days per month, over the months in which the guest skied at least once, with one decimal. Null if the guest has no ski day.",
+            "example": 6.0
+          },
+          "monthMostSkiDays": {
+            "$ref": "#/components/schemas/MonthlySkiDaysCount"
+          },
+          "monthFewestSkiDays": {
+            "$ref": "#/components/schemas/MonthlySkiDaysCount"
+          }
+        }
+      },
+      "SkiRideStatsSeasonResponse": {
+        "type": "object",
+        "title": "SkiRideStatsSeasonResponse",
+        "required": [
+          "seasonId",
+          "name",
+          "entries"
+        ],
+        "properties": {
+          "seasonId": {
+            "type": "integer",
+            "description": "The season number of the ski resort app. Odd is winter.",
+            "example": 31
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the season, for example 2026/2027. The season number as text when not known.",
+            "example": "2026/2027"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Winter or Summer, or null when the season is not known.",
+            "example": "Winter"
+          },
+          "entries": {
+            "type": "array",
+            "description": "The members that skied in the season, sorted by position, then first name.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsSeasonEntryResponse"
+            }
+          }
+        }
+      },
+      "SkiRideStatsResponse": {
+        "type": "object",
+        "title": "SkiRideStatsResponse",
+        "required": [
+          "from",
+          "to",
+          "days",
+          "weeks",
+          "seasons"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "First day of the window (inclusive), a resort date yyyy-MM-dd.",
+            "example": "2026-12-01",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "description": "Day after the last day of the window (exclusive), a resort date yyyy-MM-dd.",
+            "example": "2026-12-15",
+            "format": "date"
+          },
+          "days": {
+            "type": "array",
+            "description": "The days in the window on which at least one family member skied, oldest first. Each day lists the members that skied, sorted by position.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsDayResponse"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "description": "The ISO weeks that have a day in the window, oldest first, each with the total of the whole week (also the days outside the window) per member, sorted by position.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsWeekResponse"
+            }
+          },
+          "seasons": {
+            "type": "array",
+            "description": "The seasons that have a day in the window, lowest id first, each with the total of the whole season (also the days outside the window) per member, sorted by position.",
+            "items": {
+              "$ref": "#/components/schemas/SkiRideStatsSeasonResponse"
+            }
           }
         }
       }

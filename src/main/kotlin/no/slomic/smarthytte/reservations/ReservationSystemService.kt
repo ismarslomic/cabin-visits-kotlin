@@ -21,9 +21,11 @@ class ReservationSystemService(private val reservationRepository: ReservationRep
 
     suspend fun byId(id: String): Reservation? = reservationRepository.reservationById(id)
 
-    /** True if [now] is within a day before the start and a day after the end of any reservation. */
-    suspend fun isWithinReservationWindow(now: Instant = Clock.System.now()): Boolean =
-        all().any { now >= it.startTime.minus(1.days) && now <= it.endTime.plus(1.days) }
+    /**
+     * True if [now] is within a day before the start and [daysAfterEnd] days after the end of any reservation.
+     */
+    suspend fun isWithinReservationWindow(now: Instant = Clock.System.now(), daysAfterEnd: Int = 1): Boolean =
+        all().any { now >= it.startTime.minus(1.days) && now <= it.endTime.plus(daysAfterEnd.days) }
 
     suspend fun setCheckIn(checkIn: CheckIn, id: String, startTime: Instant, endTime: Instant): PersistenceResult =
         reservationRepository.setCheckIn(checkIn, id, startTime, endTime)

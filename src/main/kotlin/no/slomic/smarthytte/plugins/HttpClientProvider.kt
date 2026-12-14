@@ -39,6 +39,12 @@ val SignRequest = AttributeKey<(HttpRequestBuilder) -> Unit>("SignRequest")
 val NoRetryOnException = AttributeKey<Unit>("NoRetryOnException")
 
 /**
+ * Marks a request that must not be retried at all, also not after a server error or 429: the server may have handled
+ * it before it answered (a refresh token grant that rotated the token, a retry would send the spent one).
+ */
+val NoRetry = AttributeKey<Unit>("NoRetry")
+
+/**
  * Retries server errors (5xx), 429 and network failures at most [MAX_RETRIES] times with exponential back-off, which
  * honours the `Retry-After` header. Before each retry the request is signed again, see [SignRequest].
  */
@@ -47,12 +53,14 @@ fun HttpClientConfig<*>.installRetry(
     randomizationMillis: Long = RETRY_JITTER_MILLIS,
 ) {
     install(HttpRequestRetry) {
-        retryIf(MAX_RETRIES) { _, response ->
-            response.status.value >= HttpStatusCode.InternalServerError.value ||
+        retryIf(MAX_RETRIES) { request, response ->
+            val isRetryableStatus = response.status.value >= HttpStatusCode.InternalServerError.value ||
                 response.status == HttpStatusCode.TooManyRequests
+            NoRetry !in request.attributes && isRetryableStatus
         }
         retryOnExceptionIf(MAX_RETRIES) { request, cause ->
-            NoRetryOnException !in request.attributes && cause !is CancellationException
+            val isRetryAllowed = NoRetryOnException !in request.attributes && NoRetry !in request.attributes
+            isRetryAllowed && cause !is CancellationException
         }
         exponentialDelay(base = RETRY_DELAY_BASE, maxDelayMs = maxDelayMillis, randomizationMs = randomizationMillis)
         modifyRequest { request -> request.attributes.getOrNull(SignRequest)?.invoke(request) }

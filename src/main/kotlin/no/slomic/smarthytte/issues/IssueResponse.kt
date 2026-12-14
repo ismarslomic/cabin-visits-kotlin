@@ -16,8 +16,9 @@ data class IssueResponse(
     @JsonSchema.Description(
         "Stable code of the problem, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, " +
             "PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, " +
-            "CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED or CHECK_IN_OUT_FAILED. " +
-            "Clients map it to their own texts.",
+            "CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, " +
+            "SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or " +
+            "SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
     )
     @JsonSchema.Example("\"PLACE_MISSING\"")
     val code: IssueCode,

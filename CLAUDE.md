@@ -22,6 +22,8 @@ statistics/
   calculator/       Rene beregningsfunksjoner (ingen side-effekter, ingen I/O)
   StatsService.kt   Orkestrerer kalkulatorer, henter data fra repositories
   StatsRoutes.kt    Ktor-ruter
+skirides/           Ski-statistikk (dropheight per dag per familiemedlem) fra skianleggets app-API: domene, repositories, SkiRideStatsService (henting), SkiRideStatsQueryService og rute
+  client/           HTTP-klient og innlogging (refresh-token) mot app-API-et
 common/             Hjelpefunksjoner (InstantUtils, LocalDateUtils, ...)
 guests/             Gjeste-domenemodell, repository og GuestProfileService (hvem kan endre hva)
 auth/               Cloudflare Access-autentisering, roller (AppRole), UserPrincipal, /api/me

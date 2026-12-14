@@ -361,7 +361,7 @@
               ],
               "variable": []
             },
-            "description": "All roles and the service user. Returns every reservation that overlaps the window, i.e. its start date is before to and its end date is on or after from (UTC dates), so a reservation that spans a month boundary appears in both months. Without parameters it returns all reservations. Admin, family user and the service user see every reservation; a guest user only sees the reservations their own guest is part of, whole stay or part of it. Sorted by startTime, then id. Errors are JSON with a code and a message."
+            "description": "All roles and the service user. Returns every reservation that overlaps the window, i.e. its start date is before to and its end date is on or after from (UTC dates), so a reservation that spans a month boundary appears in both months. Without parameters it returns all reservations. The reservations are grouped like currentReservation and nextReservation in GET /api/stats: currentReservations holds the reservation that has started and whose check-out date has not passed (so it is still current on the check-out day, when its status is COMPLETED, unless another reservation starts that day: the arriving one is current then); nextReservations the UPCOMING ones; previousReservations the other started ones (COMPLETED, and an ONGOING one that is not chosen as current, only possible with overlapping old data). Admin, family user and the service user see every reservation; a guest user only sees the reservations their own guest is part of, whole stay or part of it. Sorted by startTime, then id. Errors are JSON with a code and a message."
           }
         },
         {
@@ -465,6 +465,34 @@
             },
             "description": "All roles and the service user. A guest user only gets a reservation their own guest is part of, for any other reservation the answer is the same as for an unknown id. Errors are JSON with a code and a message."
           }
+        },
+        {
+          "name": "GET /api/reservations/vehicle-trips – List the vehicle trips of the reservations of a year",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/vehicle-trips?year=2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "vehicle-trips"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "2026",
+                  "description": "The UTC year of the start date of the reservations.",
+                  "disabled": false
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin, family user and the service user; a guest user gets 403. Returns the reservations that start in the year and have linked trips, with totals per year, visit and group (to the cabin, at the cabin, from the cabin). Visits are sorted latest start first, legs earliest start first. Distances have one decimal; every total is rounded once from unrounded values, so a visit total can differ by one minute from the sum of its groups. Average speed of a group or visit is the mean of the speeds of its legs, not distance divided by driving time. A stop is the gap between two consecutive legs of a group. visitCount only counts visits with trips. Addresses and coordinates are personal data. Errors are JSON with a code and a message, except 403, which is plain text."
+          }
         }
       ]
     },
@@ -488,7 +516,7 @@
               "query": [],
               "variable": []
             },
-            "description": "Returns whether the cabin is currently occupied, details about the ongoing and next reservation (dates, guest statistics, remaining/upcoming nights), and all-time totals (visits, nights, unique guests) excluding future bookings. The current and next reservation list every linked guest, whatever their own stay; the numbers per guest count with the guest's own stay and the reservation-level numbers (dates, nights, totals) with the reservation. Suitable for a smart mirror or real-time dashboard."
+            "description": "Returns whether the cabin is currently occupied, details about the ongoing and next reservation (dates, guest statistics, remaining/upcoming nights), and all-time totals (visits, nights, unique guests) excluding future bookings. The current and next reservation list every linked guest, whatever their own stay, each with `stayStartDate` and `stayEndDate` (a guest who has not arrived or has left is listed too: compare with today); the numbers per guest count with the guest's own stay and the reservation-level numbers (dates, nights, totals) with the reservation. Suitable for a smart mirror or real-time dashboard."
           }
         },
         {
@@ -643,6 +671,151 @@
               "variable": []
             },
             "description": "Returns statistics for all guests across all years: top 10 guests by number of visits and by total nights, gender distribution, and age group breakdown (0–12, 13–17, 18–30, 31–50, 51+). Visits and days count with the guest's own stay (own dates, or the reservation period when the guest has none). Suitable for a hall-of-fame view or demographic overview."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Issues",
+      "item": [
+        {
+          "name": "GET /api/issues – List issues",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/issues?read=False&status=OPEN&limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "issues"
+              ],
+              "query": [
+                {
+                  "key": "read",
+                  "value": "False",
+                  "description": "true for read issues only, false for unread issues only. Omit for both.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "OPEN",
+                  "description": "OPEN or RESOLVED. Omit for both.",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "100",
+                  "description": "The most issues to return, from 1 to 500. Default 100.",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin only. The operational problems that the application reported, with the latest occurrence first (lastOccurredTime, then id, both descending). A problem is one issue that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. Resolved issues are deleted 30 days after they were resolved or read, whichever is later. The service user gets 403. Errors are JSON with a code and a message."
+          }
+        },
+        {
+          "name": "GET /api/issues/unread-count – Count unread issues",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/issues/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "issues",
+                "unread-count"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Admin only. The number of issues that are not resolved and not read, for a badge in the application. A resolved issue is not counted, even when it is unread. The service user gets 403."
+          }
+        },
+        {
+          "name": "PUT /api/issues/{id} – Mark an issue as read or unread",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/issues/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "issues",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "42",
+                  "description": "Identifier of the issue, from GET /api/issues."
+                }
+              ]
+            },
+            "description": "Admin only. A full replace: the body must carry the version the client read and read. Marking an issue the way it already is changes nothing and keeps the version. Any issue can be marked, also a resolved one. Errors are JSON with a code and a message.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 2,\n  \"read\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ski rides",
+      "item": [
+        {
+          "name": "GET /api/stats/ski-rides – Dropheight of the family per day, week and season",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stats/ski-rides?from=2026-12-01&to=2026-12-15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "stats",
+                "ski-rides"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "First day of the window (inclusive), a resort date yyyy-MM-dd.",
+                  "disabled": false
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-15",
+                  "description": "Day after the last day of the window (exclusive), a resort date yyyy-MM-dd. Must be after from, and at most 366 days after it.",
+                  "disabled": false
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin, family user and the service user (the smart mirror). The vertical drop in metres of the family members that skied in the window, per day, with the total of every ISO week and every season that has a day in the window (the totals count the whole week or season, also outside the window). Every day, week and season lists the members sorted by position among the family (highest dropheight first, equal values share a position). The data comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member who did not ski in the window is not listed. Errors are JSON with a code and a message."
           }
         }
       ]
