@@ -68,7 +68,7 @@ jobs:
 
       # Uploads Detekt results to GitHub repository using the upload-sarif action
       - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         # workflows triggered by Dependabot on push events run with read-only access, meaning they can't upload
         # SARIF reports for code scanning
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.actor != 'dependabot[bot]') }}
