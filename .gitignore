@@ -53,3 +53,4 @@ docker
 
 ### Claude
 .claude/plans/**
+.claude/ski-ride-stats-collection/**

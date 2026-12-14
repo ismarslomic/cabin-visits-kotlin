@@ -1,0 +1,13 @@
+{
+  "periodData": { "periodType": "Day", "startDate": "2026-12-05", "seasonId": "31", "weekId": "3149" },
+  "entries": [
+    { "position": 1, "profileId": 1001, "isPrivate": false, "name": "Ola Nordmann", "value": 3682 },
+    { "position": 2, "profileId": 9001, "isPrivate": false, "name": "Friend One", "value": 3100 },
+    { "position": 3, "profileId": 1002, "isPrivate": false, "name": "Kari Nordmann", "value": 2500 },
+    { "position": 4, "profileId": 1003, "isPrivate": true, "name": "Per Nordmann", "value": null }
+  ],
+  "user": { "position": 1, "profileId": 1001, "isPrivate": false, "name": "Ola Nordmann", "value": 3682 },
+  "updatedAtUtc": "2026-12-06T02:16:43+00:00",
+  "frozen": true,
+  "profileId": 1001
+}

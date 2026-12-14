@@ -1,5 +1,6 @@
 package no.slomic.smarthytte.plugins
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -78,6 +79,26 @@ class HttpClientRetryTest :
 
             client.get("https://example.test/x").status shouldBe HttpStatusCode.OK
             calls shouldBe 2
+        }
+
+        should("not retry a server error or 429 on a request marked NoRetry") {
+            val (client, calls) = client(HttpStatusCode.BadGateway, HttpStatusCode.OK)
+
+            client.get("https://example.test/x") { attributes.put(NoRetry, Unit) }.status shouldBe
+                HttpStatusCode.BadGateway
+            calls() shouldBe 1
+        }
+
+        should("not retry a network failure on a request marked NoRetry") {
+            var calls = 0
+            val engine = MockEngine {
+                calls++
+                throw IOException("connection reset")
+            }
+            val client = HttpClient(engine) { installRetry(maxDelayMillis = 1, randomizationMillis = 0) }
+
+            shouldThrow<IOException> { client.get("https://example.test/x") { attributes.put(NoRetry, Unit) } }
+            calls shouldBe 1
         }
 
         should("call the request signer again before each retry, not for the first attempt twice") {

@@ -27,21 +27,27 @@ class BackgroundSyncModeTest :
 
         context("backgroundSyncMode") {
             should("do nothing at night, whatever else is true") {
-                backgroundSyncMode(false, true, true) shouldBe BackgroundSyncMode.NONE
-                backgroundSyncMode(false, false, true) shouldBe BackgroundSyncMode.NONE
+                backgroundSyncMode(isDaytime = false, isWithinReservationWindow = true, isTripFetchDue = true) shouldBe
+                    BackgroundSyncMode.NONE
+                backgroundSyncMode(isDaytime = false, isWithinReservationWindow = false, isTripFetchDue = true) shouldBe
+                    BackgroundSyncMode.NONE
             }
 
             should("run everything within the reservation window, also when no trip fetch is due") {
-                backgroundSyncMode(true, true, false) shouldBe BackgroundSyncMode.ALL
-                backgroundSyncMode(true, true, true) shouldBe BackgroundSyncMode.ALL
+                backgroundSyncMode(isDaytime = true, isWithinReservationWindow = true, isTripFetchDue = false) shouldBe
+                    BackgroundSyncMode.ALL
+                backgroundSyncMode(isDaytime = true, isWithinReservationWindow = true, isTripFetchDue = true) shouldBe
+                    BackgroundSyncMode.ALL
             }
 
             should("fetch only the trips outside the window when a fetch is due") {
-                backgroundSyncMode(true, false, true) shouldBe BackgroundSyncMode.TRIPS_ONLY
+                backgroundSyncMode(isDaytime = true, isWithinReservationWindow = false, isTripFetchDue = true) shouldBe
+                    BackgroundSyncMode.TRIPS_ONLY
             }
 
             should("do nothing outside the window when no fetch is due") {
-                backgroundSyncMode(true, false, false) shouldBe BackgroundSyncMode.NONE
+                backgroundSyncMode(isDaytime = true, isWithinReservationWindow = false, isTripFetchDue = false) shouldBe
+                    BackgroundSyncMode.NONE
             }
         }
     })

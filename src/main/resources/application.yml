@@ -81,3 +81,30 @@ bootstrap-admin:
   last-name: ${BOOTSTRAP_ADMIN_LAST_NAME:-}
   birth-year: ${BOOTSTRAP_ADMIN_BIRTH_YEAR:-}
   gender: ${BOOTSTRAP_ADMIN_GENDER:-}
+
+# The ski resort app API (dropheight per day of the family). Hosts, paths and secrets have no value here on purpose, the
+# sync is off until SKI_RIDE_STATS_SYNC_ENABLED is true.
+ski-ride-stats:
+  sync:
+    enabled: ${SKI_RIDE_STATS_SYNC_ENABLED:-false}
+    frequency-minutes: ${SKI_RIDE_STATS_SYNC_FREQ_MINUTES:-15}
+    profiles: ${SKI_RIDE_STATS_PROFILES:-}
+  api:
+    base-url: ${SKI_RIDE_STATS_API_BASE_URL:-}
+    day-path: ${SKI_RIDE_STATS_DAY_PATH:-}
+    periods-path: ${SKI_RIDE_STATS_PERIODS_PATH:-}
+  auth:
+    base-url: ${SKI_RIDE_STATS_AUTH_BASE_URL:-}
+    token-path: ${SKI_RIDE_STATS_TOKEN_PATH:-}
+    client-id: ${SKI_RIDE_STATS_CLIENT_ID:-}
+    refresh-token: ${SKI_RIDE_STATS_REFRESH_TOKEN:-}
+    scope: ${SKI_RIDE_STATS_SCOPE:-}
+  app-headers:
+    instance-id: ${SKI_RIDE_STATS_INSTANCE_ID:-}
+    user-agent: ${SKI_RIDE_STATS_USER_AGENT:-}
+    app-version: ${SKI_RIDE_STATS_APP_VERSION:-}
+  window:
+    winter-start: ${SKI_RIDE_STATS_WINTER_START:-11-01}
+    winter-end: ${SKI_RIDE_STATS_WINTER_END:-05-31}
+  initial-load:
+    from-season-id: ${SKI_RIDE_STATS_INITIAL_LOAD_FROM_SEASON_ID:-17}

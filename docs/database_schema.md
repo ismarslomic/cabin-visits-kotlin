@@ -147,6 +147,9 @@ erDiagram
 | **jlr_token**           | The rotating refresh token of the JLR Data Hub login (one row, `id` = 1). A secret kept as plain text, so the DB file and its backups are as sensitive as the private key. Internal, no audit columns. | internal      |
 | **reservation**         | Stores cabin reservations, including planned start/end times and calculated actual check-in and check-out times. | raw + derived |
 | **reservation_guest**   | Links reservations with guests in a many-to-many relationship. `from_date`/`to_date` (ISO dates, both inclusive) are the guest's own stay when it is shorter than the reservation; null means the guest follows the reservation. | derived       |
+| **ski_ride_day_stat**   | The dropheight in metres of one family member on one resort day (unique per `guest_id` and `date`). A day without rides has no row. Deleted with the guest. See [ski_ride_day_stat](#ski_ride_day_stat). | raw           |
+| **ski_ride_season**     | The seasons of the ski resort app (`id` as the API gives it, `name`, `type` Winter or Summer), from the periods call. | raw           |
+| **ski_ride_token**      | The rotating refresh token of the ski resort app login (one row, `id` = 1). A secret kept as plain text. Internal, no audit columns. | internal      |
 | **sync_checkpoint**     | Stores the last synchronization checkpoints for various data sources.                                            | raw           |
 | **vehicle_trip**        | Stores details for all vehicle trips, including consumption, distance, duration, locations, and timestamps. Energy, address and city are nullable: see [vehicle_trip](#vehicle_trip). | raw           |
 
@@ -161,6 +164,15 @@ erDiagram
 - `jlr_journey_id` is the journey id in the JLR Data Hub (unique, null for trips that only exist in the archive file).
   The four coordinate columns are stored so places can be recomputed.
 - The archive import (`addOrUpdate`) never writes `data_quality`, `jlr_journey_id` or the coordinates on an existing row.
+
+### ski_ride_day_stat
+
+- Primary key is a surrogate `id` (a UUID without dashes). A unique index on `(guest_id, date)` keeps one row per guest and day. `guest_id` has a foreign key to `guest` with `on delete cascade`. Only the family is stored, never a friend.
+- `date` is the resort date as the API returns it (`yyyy-MM-dd`), with no time zone conversion. `dropheight` is whole metres.
+- `season_id` is the season number of the API (odd is winter). It has no foreign key to `ski_ride_season`, because a season is stored after the
+  first day of it is seen. There is no `week_id` and no `frozen` column: weeks are derived from the date (ISO), and finality is in the checkpoint.
+- `source_updated_time` is `updatedAtUtc` of the response. A refetch of an unchanged day changes nothing and keeps the `version`.
+- The checkpoint is the row `ski_ride_stats` of `sync_checkpoint` (a date): every day up to and including it is final.
 
 ### issue
 
@@ -177,7 +189,7 @@ erDiagram
 
 ### Audit columns
 
-Every table except the internal `calendar_outbox` and `jlr_token` has the same audit columns and `version`:
+Every table except the internal `calendar_outbox`, `jlr_token` and `ski_ride_token` has the same audit columns and `version`:
 
 | Column         | Required | Set when                                          | Value                                                  |
 |:---------------|:---------|:--------------------------------------------------|:-------------------------------------------------------|

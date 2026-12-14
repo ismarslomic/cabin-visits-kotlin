@@ -17,6 +17,9 @@ sequenceDiagram
     InitialLoad->>CheckInOutService: update check in/out status for all reservations
 ```
 
+The ski ride stats are not part of the initial load: their own initial load (the history of the seasons) takes about 14 minutes, so it runs as the first
+step of the ski ride stats task, see [Ski ride stats service](#ski-ride-stats-service).
+
 ## Background sync (continuously)
 
 The background sync task automatically keeps application data in sync with external sources. It launches scheduled tasks
@@ -26,6 +29,9 @@ as background coroutines that:
   window all steps run on every pass; outside it only the vehicle trips are fetched, and only when the last successful
   fetch is old, because the JLR Data Hub history may be a rolling window.
 - Continuously update the check-in/out status for all reservations based on the latest data.
+- Fetch the dropheight per day of the family (ski ride stats) every `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`, in the daytime, within the reservation
+  window and the winter window (both reach 2 days past their end, one more than the other syncs for the reservation window), and keep its login alive once a day, all year. See
+  [Ski ride stats service](#ski-ride-stats-service).
 
 Each sync task operates at its own configurable interval, and all background tasks are automatically stopped when the
 application is shut down to ensure a clean exit.
@@ -37,6 +43,7 @@ sequenceDiagram
     participant VehicleTripService as Vehicle Trip Service
     participant CheckInOutSensorService as Check In Out Sensor Service
     participant CheckInOutService as Check In Out Service
+    participant SkiRideStatsService as Ski Ride Stats Service
 
     loop every 10 minutes (INFLUXDB_CHECK_IN_SYNC_FREQ_MINUTES)
         alt is day time
@@ -48,6 +55,13 @@ sequenceDiagram
                 BackgroundSync->>VehicleTripService: fetch vehicle trips
             end
         end
+    end
+
+    loop every SKI_RIDE_STATS_SYNC_FREQ_MINUTES
+        alt is day time, within the reservation window and within the winter window
+            BackgroundSync->>SkiRideStatsService: fetch ski ride stats
+        end
+        BackgroundSync->>SkiRideStatsService: keep the login alive (at most once a day)
     end
 ```
 
@@ -314,6 +328,75 @@ check-in/out logic until a re-resolve finds one.
 | Data Hub down, 429, network, unreadable answer | `JLR_REQUEST_FAILED` (ERROR) | The same, after the retries of the HTTP client (3, with back-off) |
 | Kartverket lookup fails for a point | `PLACE_LOOKUP_FAILED` (WARN), then `PLACE_MISSING` (WARN) | The trip is stored without that city, as `PLACE_MISSING`, and looked up again at the next fetch |
 | Anything else | `FETCH_FAILED` (ERROR) | The same as for the Data Hub |
+
+## Ski ride stats service
+
+`SkiRideStatsService` reads the dropheight of the family from the ski resort app API and stores it per person per resort day in
+`ski_ride_day_stat`. It has two parts, run by one loop in one coroutine (`launchSkiRideStatsSync`, every
+`SKI_RIDE_STATS_SYNC_FREQ_MINUTES`), so they never move the checkpoint at the same time:
+
+- **Initial load** (`fetchHistory`): the first thing the loop does, once per start, at any time of day. It stores the seasons of the periods
+  call (`ski_ride_season`) and walks every listed day of the winter seasons from `SKI_RIDE_STATS_INITIAL_LOAD_FROM_SEASON_ID` after the checkpoint, oldest first,
+  also days outside the winter window (an early opening), with a 500 millisecond pause between calls. It is not in the application's initial load, because that blocks the start and takes about 14 minutes. It is tried
+  again at every pass until the list has been walked once.
+- **Keep-alive** (`keepLoginAlive`): every loop, but it only calls the token endpoint when the refresh token was not used in the last 24 hours (also right after the start).
+  It runs at any time of year, outside the reservation and winter window too, so an idle refresh token does not expire.
+- **Regular pass** (`fetchSkiRideStats`): only when `shouldFetchSkiRideStats` says so: the sync is on, it is day time, inside the reservation window and
+  inside the winter window. Both windows reach 2 days past their end (`FINAL_AFTER_DAYS`, one day more than the other syncs use for the reservation window), so the last days of a stay and of the winter are fetched once more when
+  they are final. It walks the days from the checkpoint plus one to today (Oslo date).
+  While the initial load fails, no regular pass runs, because both move the same checkpoint: a regular pass would set it to a recent day and the initial load would skip
+  the older days. The failure stays open as an issue until the initial load succeeds.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SyncLoop as Sync loop
+    participant Service as SkiRideStatsService
+    participant Api as Ski resort app API
+    participant Db as SQLite
+
+    SyncLoop->>Service: fetch history (first pass only, until it succeeds)
+    Service->>Api: periods (seasons, weeks, days)
+    Service->>Db: upsert seasons
+    loop every day after the checkpoint
+        Service->>Api: day
+        Service->>Db: upsert the family rows of the day (one transaction)
+        Service->>Db: move the checkpoint over final days
+    end
+    loop every SKI_RIDE_STATS_SYNC_FREQ_MINUTES
+        SyncLoop->>Service: fetch ski ride stats (when enabled, day time, in reservation window, in winter window)
+        Service->>Api: day (from the day after the checkpoint to today)
+    end
+```
+
+### Rules
+
+- **Family only.** `SKI_RIDE_STATS_PROFILES` maps the API's profile ids to guests. A friend's entry is dropped when the response is read, and names are never read.
+- **Winter window.** A day outside `SKI_RIDE_STATS_WINTER_START`..`SKI_RIDE_STATS_WINTER_END` (Oslo date, wraps over New Year) is final without a call and without
+  a row. The walk steps through the summer days in memory, with no calls, in the first pass of the next winter.
+- **Final day.** A day is final when it is at least 2 days old, because late-synced rides can still appear. Today and yesterday are fetched again in every pass. The API's own
+  `frozen` and `isPrivate` fields are not used. A family member gets a row when the response has an entry with a value for the profile, otherwise nothing is stored.
+- **Checkpoint** (`sync_checkpoint` id `ski_ride_stats`, a date): every day up to and including it is final, which is stronger than the vehicle trip checkpoint. It moves over
+  the longest run of final days and stops at the first day that is not final. Later days are still fetched and stored in the same pass, but a day behind an open day is
+  fetched again by the next pass. It moves after every fetched day, so a restart resumes where it stopped.
+- **One day, one transaction.** All family rows of a day are written by one `upsertDay`. A refetch of an unchanged day is `NO_ACTION` and keeps the version.
+- **Seasons.** When a stored row refers to a season id that is not in `ski_ride_season`, the pass calls the periods endpoint once and stores the seasons. The day rows are
+  written first. A failing periods call is logged and the pass goes on, the season is looked up again in the next pass. A season that the list does not have is not
+  asked for again until a restart.
+- **Login.** A refresh token grant of a public client. The access token is cached in memory, the refresh token is stored in `ski_ride_token` before the access token is used.
+  `invalid_grant` deletes the row, blocks the sync until restart and reports `SKI_RIDE_STATS_AUTH_FAILED`.
+
+### What happens on failure (ski ride stats)
+
+| Failure | Reported as | What happens |
+|---------|-------------|--------------|
+| Login rejected, `invalid_grant`, no refresh token, a renewed token refused with `401` | `SKI_RIDE_STATS_AUTH_FAILED` (ERROR) | The pass stops. After `invalid_grant` the sync is blocked until the application restarts with a new `SKI_RIDE_STATS_REFRESH_TOKEN` |
+| API down, 429, network, unexpected status, an unreadable answer, an answer for another day | `SKI_RIDE_STATS_REQUEST_FAILED` (ERROR) | The pass stops, the checkpoint stays before the failing day, the next pass tries again (after 3 retries with back-off in the HTTP client) |
+| Any other exception (for example a database failure) | `SKI_RIDE_STATS_FETCH_FAILED` (ERROR) | The same |
+| The periods call for an unknown season fails | `SKI_RIDE_STATS_SEASONS_FAILED` (WARN) | The pass goes on, the season is looked up again in the next pass. Resolved by the next successful periods call |
+| A family guest is deleted | `SKI_RIDE_STATS_FETCH_FAILED` (ERROR) | The stored days of the guest go with it (`on delete cascade`), and every day upsert then fails on the foreign key until `SKI_RIDE_STATS_PROFILES` is changed |
+
+These resolve after a pass that succeeds. A private profile gives no value, so no row is stored; it is not an error.
 
 ## Check In/Out Sensor Service
 

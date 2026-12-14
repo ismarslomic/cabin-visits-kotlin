@@ -434,6 +434,47 @@ stored in the database or logged.
   never an open one, and resolves a `JLR_APPROVAL_REQUIRED` issue that is older than 15 minutes (the fallback for a cut-off login). Because the message is stored and returned, a message passed to `report` must be safe to
   store: status codes, error codes and class names, never a response body, a URL, a token or a key (the JLR device login is the one exception).
 
+#### Ski ride stats (dropheight per day)
+
+The dropheight (vertical drop in metres) of the family comes from the ski resort app's undocumented API and is stored per person per
+resort day in `ski_ride_day_stat` (flow and rules in [docs/solution_architecture.md](docs/solution_architecture.md#ski-ride-stats-service)).
+`GET /api/stats/ski-rides?from=&to=` serves it as lists per day, ISO week and season, each with the family members sorted by `position` (rank among the family by dropheight, highest first, equal values share a position: 1, 1, 3). Week and season totals and positions are computed from the daily rows. The sync is **off** until
+`SKI_RIDE_STATS_SYNC_ENABLED=true`.
+
+The variables are in the table in [README.md](README.md#run-in-docker). No host, path or secret has a default in the code base.
+
+The configuration is checked at startup: a wrong `SKI_RIDE_STATS_PROFILES`, winter window or frequency stops the start with a message that names the
+variable. With the sync on, the same happens for an empty host, path, client id or profile list, a day path without `{date}`, and a guest id in
+`SKI_RIDE_STATS_PROFILES` that does not exist.
+
+- **Bootstrap token:** capture a refresh token of the app login (OpenID Connect, authorization code with PKCE, scope `offline_access`) with a proxy
+  on a phone, set `SKI_RIDE_STATS_REFRESH_TOKEN` and start. It is copied to the table `ski_ride_token` (one row, plain text, as sensitive as the
+  JLR key) and the variable is not read again while the row exists. The app only ever calls the token endpoint with
+  `grant_type=refresh_token` (plus `client_id` and `scope`, see `SKI_RIDE_STATS_SCOPE`); it never replays the login. The server **rotates** the
+  refresh token on every use, so a token that the app (or this service) has used is spent: the app and this service cannot share one login. The log tells, without values, whether the server returned a new refresh token.
+- **`invalid_grant`:** the stored row is deleted, the sync is blocked until the application restarts, and `SKI_RIDE_STATS_AUTH_FAILED` is reported.
+  Capture a new refresh token, set `SKI_RIDE_STATS_REFRESH_TOKEN`, restart. There is no admin route.
+- **Initial load:** the first thing the sync task does after start, any time of day, in its own coroutine (about 1200 calls with a 500 millisecond pause, measured at about
+  14 minutes, which is why it is not in `initialLoad`). It is resumable through the checkpoint. After the first complete run a restart walks
+  only the days after the checkpoint. To load again, delete the row `ski_ride_stats` in `sync_checkpoint` (lowering the season variable alone has
+  no effect while a checkpoint exists).
+- **Keep-alive:** the refresh token is used at least once every 24 hours, all year and at any time of day, also outside the winter and the
+  reservation window, because an idle refresh token may expire (between two visits, over the summer). A renewal for a fetch counts as a use, so it only
+  adds a call after a quiet day. A failure is reported like any other login failure (`SKI_RIDE_STATS_AUTH_FAILED`, `SKI_RIDE_STATS_REQUEST_FAILED`).
+- **Pacing:** one call per day, a constant 500 millisecond pause between calls, the shared HTTP client retries 5xx, 429 and network failures with back-off. The
+  token call is never retried, not after a network failure and not after a 5xx or 429 (the refresh token may have rotated). A `401` renews the access token once, then stops.
+
+| Failure | Reported as | What happens |
+|---------|-------------|--------------|
+| Refresh token rejected (`invalid_grant`), client rejected, no refresh token at all, a renewed access token refused | `SKI_RIDE_STATS_AUTH_FAILED` (ERROR) | The pass stops. After `invalid_grant` the row is deleted and the sync is blocked until restart |
+| API down, 429, network, any other status, an answer whose shape changed or is for another day | `SKI_RIDE_STATS_REQUEST_FAILED` (ERROR) | The pass stops, the checkpoint stays before the failing day, the next pass tries again |
+| Any other exception (for example a database failure) | `SKI_RIDE_STATS_FETCH_FAILED` (ERROR) | The same. The message holds only the class name of the exception |
+| The periods call for an unknown season fails | `SKI_RIDE_STATS_SEASONS_FAILED` (WARN) | The pass goes on, the season is looked up again in the next pass. Resolved by the next successful periods call |
+| A family guest is deleted | `SKI_RIDE_STATS_FETCH_FAILED` (ERROR) | The stored days of the guest go with it (`on delete cascade`), and every day upsert then fails on the foreign key until `SKI_RIDE_STATS_PROFILES` is changed |
+
+These issues resolve themselves after a pass that succeeds. A private profile of a family member is not an error: the API gives no value for it, so no row is stored (days from the last two days are fetched again, so a profile made public later fills them). Messages never hold a response body, a URL or a token. The collection of captured
+responses is under `.claude/` (gitignored, third-party data) and must never be copied into the repository.
+
 #### Logging and privacy
 
 - `logback.xml` only has a console appender, so rotation is the container runtime's job. Set a size-limited Docker logging driver on the host, for example

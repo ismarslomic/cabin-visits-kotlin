@@ -3909,6 +3909,110 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.properties.SkiRideApiProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideAppHeadersProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.sksamuel.hoplite.Secret",
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideAuthProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String",
+            "java.lang.String",
+            "com.sksamuel.hoplite.Secret",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideInitialLoadProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "int"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideStatsProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "no.slomic.smarthytte.properties.SkiRideSyncProperties",
+            "no.slomic.smarthytte.properties.SkiRideApiProperties",
+            "no.slomic.smarthytte.properties.SkiRideAuthProperties",
+            "no.slomic.smarthytte.properties.SkiRideAppHeadersProperties",
+            "no.slomic.smarthytte.properties.SkiRideWindowProperties",
+            "no.slomic.smarthytte.properties.SkiRideInitialLoadProperties"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideStatsPropertiesHolder",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "no.slomic.smarthytte.properties.SkiRideStatsProperties"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideSyncProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "boolean",
+            "int",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.properties.SkiRideWindowProperties",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.String",
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.properties.StatisticsProperties",
       "methods": [
         {
@@ -4404,6 +4508,266 @@
           "parameterTypes": [
             "org.jetbrains.exposed.v1.core.dao.id.EntityID"
           ]
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsDayResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsDayResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsDayResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsEntryResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsEntryResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsEntryResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsSeasonResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiRideStatsWeekResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideDayResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideDayResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideDayResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideEntryResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideEntryResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideEntryResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideErrorResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideErrorResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideErrorResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodDataResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodDataResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodDataResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodsResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodsResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRidePeriodsResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideSeasonResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideSeasonResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideSeasonResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideTokenResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideTokenResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideTokenResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideWeekResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideWeekResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.client.SkiRideWeekResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
         }
       ]
     },
@@ -5952,6 +6316,9 @@
     },
     {
       "glob": "db/migration/V1.13__issue.sql"
+    },
+    {
+      "glob": "db/migration/V1.14__ski_ride_stats.sql"
     },
     {
       "glob": "db/migration/V1.1__new_table_reservation_vehicle_trip.sql"

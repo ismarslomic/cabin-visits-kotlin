@@ -21,4 +21,8 @@ enum class IssueCode(val severity: IssueSeverity) {
     CALENDAR_OUTBOX_STUCK(IssueSeverity.ERROR),
     SENSOR_FETCH_FAILED(IssueSeverity.ERROR),
     CHECK_IN_OUT_FAILED(IssueSeverity.WARN),
+    SKI_RIDE_STATS_AUTH_FAILED(IssueSeverity.ERROR),
+    SKI_RIDE_STATS_REQUEST_FAILED(IssueSeverity.ERROR),
+    SKI_RIDE_STATS_FETCH_FAILED(IssueSeverity.ERROR),
+    SKI_RIDE_STATS_SEASONS_FAILED(IssueSeverity.WARN),
 }

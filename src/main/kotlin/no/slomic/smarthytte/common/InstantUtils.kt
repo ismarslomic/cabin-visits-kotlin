@@ -76,4 +76,5 @@ fun Instant.minutesOfDayOslo(): Int = toLocalDateTime(osloTimeZone).time.minutes
 /** The current UTC date according to [clock]; pass a fixed clock in tests. */
 fun utcDateNow(clock: Clock = Clock.System): LocalDate = clock.now().toLocalDateTime(utcTimeZone).date
 
-fun osloDateNow(): LocalDate = Clock.System.now().toLocalDateTime(osloTimeZone).date
+/** The current Oslo date according to [clock]; pass a fixed clock in tests. */
+fun osloDateNow(clock: Clock = Clock.System): LocalDate = clock.now().toLocalDateTime(osloTimeZone).date
