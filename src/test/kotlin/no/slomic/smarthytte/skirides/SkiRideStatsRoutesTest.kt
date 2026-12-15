@@ -12,6 +12,8 @@ import io.ktor.server.testing.testApplication
 import io.mockk.mockk
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -128,6 +130,20 @@ class SkiRideStatsRoutesTest :
                     setOf("weekYear", "weekNumber", "entries")
                 body.getValue("seasons").jsonArray.single().jsonObject.keys shouldBe
                     setOf("seasonId", "name", "type", "entries")
+                val seasonEntry = body.getValue("seasons").jsonArray.single().jsonObject
+                    .getValue("entries").jsonArray.single().jsonObject
+                seasonEntry.getValue("dropHeight").jsonObject.toMap() shouldBe
+                    mapOf(
+                        "current" to JsonPrimitive(3682),
+                        "previous" to JsonPrimitive(0),
+                        "diff" to JsonPrimitive(3682),
+                    )
+                seasonEntry.getValue("skiDays").jsonObject.toMap() shouldBe
+                    mapOf("current" to JsonPrimitive(1), "previous" to JsonPrimitive(0), "diff" to JsonPrimitive(1))
+                val position = seasonEntry.getValue("position").jsonObject
+                position["current"]?.jsonPrimitive?.int shouldBe 1
+                (position["previous"] ?: JsonNull) shouldBe JsonNull
+                (position["diff"] ?: JsonNull) shouldBe JsonNull
             }
         }
 

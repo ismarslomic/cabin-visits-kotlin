@@ -96,15 +96,15 @@ class SkiRideStatsQueryService(
         previousSeason: List<GuestPeriodTotal>?,
         season: SkiRideSeason?,
         guestsById: Map<String, Guest>,
-    ) = SkiRideStatsSeasonResponse(
-        seasonId = seasonId,
-        name = season?.name ?: seasonId.toString(),
-        type = season?.type,
-        entries = totals.rankedGuests(guestsById).let { ranked ->
-            val previousPositions = previousSeason.positionsByGuest()
-            ranked.map { it.toSeasonEntry(previousSeason, previousPositions) }
-        },
-    )
+    ): SkiRideStatsSeasonResponse {
+        val previousPositions = previousSeason.positionsByGuest()
+        return SkiRideStatsSeasonResponse(
+            seasonId = seasonId,
+            name = season?.name ?: seasonId.toString(),
+            type = season?.type,
+            entries = totals.rankedGuests(guestsById).map { it.toSeasonEntry(previousSeason, previousPositions) },
+        )
+    }
 
     private fun rangeError(from: LocalDate, toExclusive: LocalDate): String? = when {
         toExclusive <= from -> "to must be after from"
@@ -165,9 +165,6 @@ private fun RankedGuest<GuestPeriodTotal>.toWeekEntry(previousWeek: List<GuestPe
         maxDropHeightInDay = total.bestDay?.toResponse(),
     )
 
-private fun List<GuestPeriodTotal>?.dropHeightOf(guestId: String): Int =
-    this?.firstOrNull { it.guestId == guestId }?.dropHeight ?: 0
-
 private fun List<GuestPeriodTotal>?.positionsByGuest(): Map<String, Int> =
     this?.map { GuestTotal(it.guestId, it.dropHeight) }?.withPositions()?.associate { it.guestId to it.position }
         ?: emptyMap()
@@ -175,19 +172,22 @@ private fun List<GuestPeriodTotal>?.positionsByGuest(): Map<String, Int> =
 private fun RankedGuest<GuestPeriodTotal>.toSeasonEntry(
     previousSeason: List<GuestPeriodTotal>?,
     previousPositions: Map<String, Int>,
-) = SkiRideStatsSeasonEntryResponse(
-    guestId = guest.id,
-    firstName = guest.firstName,
-    lastName = guest.lastName,
-    dropHeight = dropHeightStat(total.dropHeight, previousSeason.dropHeightOf(guest.id)),
-    position = positionStat(position, previousPositions[guest.id]),
-    skiDays = skiDaysStat(total.skiDays, previousSeason.skiDaysOf(guest.id) ?: 0),
-    avgDropHeightPerSkiDay = total.avgDropHeightPerSkiDay(),
-    maxDropHeightInDay = total.bestDay?.toResponse(),
-    avgSkiDaysPerMonth = total.avgSkiDaysPerMonth(),
-    monthMostSkiDays = total.monthMostSkiDays()?.toResponse(),
-    monthFewestSkiDays = total.monthFewestSkiDays()?.toResponse(),
-)
+): SkiRideStatsSeasonEntryResponse {
+    val previous = previousSeason?.firstOrNull { it.guestId == guest.id }
+    return SkiRideStatsSeasonEntryResponse(
+        guestId = guest.id,
+        firstName = guest.firstName,
+        lastName = guest.lastName,
+        dropHeight = dropHeightStat(total.dropHeight, previous?.dropHeight ?: 0),
+        position = positionStat(position, previousPositions[guest.id]),
+        skiDays = skiDaysStat(total.skiDays, previous?.skiDays ?: 0),
+        avgDropHeightPerSkiDay = total.avgDropHeightPerSkiDay(),
+        maxDropHeightInDay = total.bestDay?.toResponse(),
+        avgSkiDaysPerMonth = total.avgSkiDaysPerMonth(),
+        monthMostSkiDays = total.monthMostSkiDays()?.toResponse(),
+        monthFewestSkiDays = total.monthFewestSkiDays()?.toResponse(),
+    )
+}
 
 private fun BestDay.toResponse() = SkiRideBestDay(date = date, dropHeight = dropHeight)
 

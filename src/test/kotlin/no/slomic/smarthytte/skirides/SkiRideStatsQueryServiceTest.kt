@@ -383,8 +383,63 @@ class SkiRideStatsQueryServiceTest :
                     "system",
                 )
 
-                listed("2026-12-01", "2026-12-15").seasons.single().entries.single().position shouldBe
-                    PositionSeasonStat(current = 1, previous = null, diff = null)
+                val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
+
+                entry.position shouldBe PositionSeasonStat(current = 1, previous = null, diff = null)
+                entry.dropHeight shouldBe DropHeightSeasonStat(current = 10, previous = 0, diff = 10)
+                entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = 0, diff = 1)
+            }
+
+            should("give a diff of zero when nothing changed since the previous season") {
+                dayRepository.upsertDay(
+                    listOf(stat("ola", "2025-02-01", 10, seasonId = 29), stat("ola", "2026-12-05", 10)),
+                    "system",
+                )
+
+                val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
+
+                entry.dropHeight shouldBe DropHeightSeasonStat(current = 10, previous = 10, diff = 0)
+                entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = 1, diff = 0)
+                entry.position shouldBe PositionSeasonStat(current = 1, previous = 1, diff = 0)
+            }
+
+            should("give equal values in the previous season the same position and skip the next one") {
+                dayRepository.upsertDay(
+                    listOf(
+                        stat("ola", "2025-02-01", 30, seasonId = 29),
+                        stat("kari", "2025-02-01", 30, seasonId = 29),
+                        stat("per", "2025-02-01", 10, seasonId = 29),
+                        stat("per", "2026-12-05", 50),
+                        stat("ola", "2026-12-05", 20),
+                        stat("kari", "2026-12-05", 20),
+                    ),
+                    "system",
+                )
+
+                val entries = listed("2026-12-01", "2026-12-15").seasons.single().entries.associateBy { it.guestId }
+
+                entries.getValue("per").position shouldBe PositionSeasonStat(current = 1, previous = 3, diff = -2)
+                entries.getValue("ola").position shouldBe PositionSeasonStat(current = 2, previous = 1, diff = 1)
+                entries.getValue("kari").position shouldBe PositionSeasonStat(current = 2, previous = 1, diff = 1)
+            }
+
+            should("rank the previous season over all guests, also one that the guest service no longer knows") {
+                dayRepository.upsertDay(
+                    listOf(
+                        stat("kari", "2025-02-01", 999, seasonId = 29),
+                        stat("ola", "2025-02-01", 100, seasonId = 29),
+                        stat("ola", "2026-12-05", 50),
+                    ),
+                    "system",
+                )
+                val guestService = mockk<GuestQueryService>()
+                coEvery { guestService.allGuests() } returns listOf(testGuest("ola", firstName = "Ola"))
+
+                val entry = SkiRideStatsQueryService(dayRepository, seasonRepository, guestService)
+                    .stats(LocalDate(2026, 12, 1), LocalDate(2026, 12, 15))
+                    .shouldBeInstanceOf<SkiRideStatsResult.Listed>().stats.seasons.single().entries.single()
+
+                entry.position shouldBe PositionSeasonStat(current = 1, previous = 2, diff = -1)
             }
 
             should("compare with zero when the previous season has rows but no ski day of the guest") {
