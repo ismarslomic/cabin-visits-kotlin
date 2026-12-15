@@ -5553,6 +5553,91 @@
           }
         }
       },
+      "DropHeightSeasonStat": {
+        "type": "object",
+        "title": "DropHeightSeasonStat",
+        "description": "The vertical drop in metres of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more vertical drop than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
+        "required": [
+          "current",
+          "previous",
+          "diff"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "description": "The vertical drop in metres in this season.",
+            "example": 215000
+          },
+          "previous": {
+            "type": "integer",
+            "description": "The vertical drop in metres in the previous winter season, zero when the guest did not ski.",
+            "example": 180000
+          },
+          "diff": {
+            "type": "integer",
+            "description": "Current minus previous. Positive is better.",
+            "example": 35000
+          }
+        }
+      },
+      "PositionSeasonStat": {
+        "type": "object",
+        "title": "PositionSeasonStat",
+        "description": "The position of a guest in a season compared with the previous winter season (the season number minus 2). Lower is better: diff is current minus previous, so a negative diff means the guest moved up the ranking. Previous and diff are null when the guest was not among the family members that skied in the previous season. The position is computed from the stored days, as described for position.",
+        "required": [
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "example": 1
+          },
+          "previous": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The position in the previous winter season. Null when the guest did not ski then.",
+            "example": 2
+          },
+          "diff": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Current minus previous. Negative is better. Null when previous is null.",
+            "example": -1
+          }
+        }
+      },
+      "SkiDaysSeasonStat": {
+        "type": "object",
+        "title": "SkiDaysSeasonStat",
+        "description": "The number of ski days (a dropheight above zero) of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more ski days than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
+        "required": [
+          "current",
+          "previous",
+          "diff"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "description": "The number of ski days in this season.",
+            "example": 24
+          },
+          "previous": {
+            "type": "integer",
+            "description": "The number of ski days in the previous winter season, zero when the guest did not ski.",
+            "example": 20
+          },
+          "diff": {
+            "type": "integer",
+            "description": "Current minus previous. Positive is better.",
+            "example": 4
+          }
+        }
+      },
       "MonthlySkiDaysCount": {
         "type": [
           "object",
@@ -5611,27 +5696,13 @@
             "example": "Nordmann"
           },
           "dropheight": {
-            "type": "integer",
-            "description": "Vertical drop in metres of the guest in the whole season.",
-            "example": 215000
+            "$ref": "#/components/schemas/DropHeightSeasonStat"
           },
           "position": {
-            "type": "integer",
-            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
-            "example": 1
+            "$ref": "#/components/schemas/PositionSeasonStat"
           },
           "skiDays": {
-            "type": "integer",
-            "description": "Number of days in the season on which the guest skied (a dropheight above zero).",
-            "example": 24
-          },
-          "comparedToPreviousSeason": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Ski days of this season minus the ski days of the guest in the previous winter season (the season number minus 2). Positive means more ski days than last season. Null when no day of the previous season is stored for the family; a guest who did not ski then counts as zero.",
-            "example": 4
+            "$ref": "#/components/schemas/SkiDaysSeasonStat"
           },
           "avgDropheightPerSkiDay": {
             "type": [

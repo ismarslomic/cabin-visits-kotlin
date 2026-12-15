@@ -100,7 +100,10 @@ class SkiRideStatsQueryService(
         seasonId = seasonId,
         name = season?.name ?: seasonId.toString(),
         type = season?.type,
-        entries = totals.rankedGuests(guestsById).map { it.toSeasonEntry(previousSeason) },
+        entries = totals.rankedGuests(guestsById).let { ranked ->
+            val previousPositions = previousSeason.positionsByGuest()
+            ranked.map { it.toSeasonEntry(previousSeason, previousPositions) }
+        },
     )
 
     private fun rangeError(from: LocalDate, toExclusive: LocalDate): String? = when {
@@ -162,21 +165,29 @@ private fun RankedGuest<GuestPeriodTotal>.toWeekEntry(previousWeek: List<GuestPe
         maxDropheightInDay = total.bestDay?.toResponse(),
     )
 
-private fun RankedGuest<GuestPeriodTotal>.toSeasonEntry(previousSeason: List<GuestPeriodTotal>?) =
-    SkiRideStatsSeasonEntryResponse(
-        guestId = guest.id,
-        firstName = guest.firstName,
-        lastName = guest.lastName,
-        dropheight = total.dropheight,
-        position = position,
-        skiDays = total.skiDays,
-        comparedToPreviousSeason = previousSeason.skiDaysOf(guest.id)?.let { total.skiDays - it },
-        avgDropheightPerSkiDay = total.avgDropheightPerSkiDay(),
-        maxDropheightInDay = total.bestDay?.toResponse(),
-        avgSkiDaysPerMonth = total.avgSkiDaysPerMonth(),
-        monthMostSkiDays = total.monthMostSkiDays()?.toResponse(),
-        monthFewestSkiDays = total.monthFewestSkiDays()?.toResponse(),
-    )
+private fun List<GuestPeriodTotal>?.dropheightOf(guestId: String): Int =
+    this?.firstOrNull { it.guestId == guestId }?.dropheight ?: 0
+
+private fun List<GuestPeriodTotal>?.positionsByGuest(): Map<String, Int> =
+    this?.map { GuestTotal(it.guestId, it.dropheight) }?.withPositions()?.associate { it.guestId to it.position }
+        ?: emptyMap()
+
+private fun RankedGuest<GuestPeriodTotal>.toSeasonEntry(
+    previousSeason: List<GuestPeriodTotal>?,
+    previousPositions: Map<String, Int>,
+) = SkiRideStatsSeasonEntryResponse(
+    guestId = guest.id,
+    firstName = guest.firstName,
+    lastName = guest.lastName,
+    dropheight = dropHeightStat(total.dropheight, previousSeason.dropheightOf(guest.id)),
+    position = positionStat(position, previousPositions[guest.id]),
+    skiDays = skiDaysStat(total.skiDays, previousSeason.skiDaysOf(guest.id) ?: 0),
+    avgDropheightPerSkiDay = total.avgDropheightPerSkiDay(),
+    maxDropheightInDay = total.bestDay?.toResponse(),
+    avgSkiDaysPerMonth = total.avgSkiDaysPerMonth(),
+    monthMostSkiDays = total.monthMostSkiDays()?.toResponse(),
+    monthFewestSkiDays = total.monthFewestSkiDays()?.toResponse(),
+)
 
 private fun BestDay.toResponse() = SkiRideBestDay(date = date, dropheight = dropheight)
 

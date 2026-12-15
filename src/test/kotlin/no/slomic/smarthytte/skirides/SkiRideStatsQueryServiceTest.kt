@@ -167,7 +167,7 @@ class SkiRideStatsQueryServiceTest :
 
                 stats.weeks.single().entries.map { Triple(it.guestId, it.dropheight, it.position) } shouldContainExactly
                     listOf(Triple("kari", 700, 1), Triple("ola", 600, 2))
-                stats.seasons.single().entries.map { it.guestId to it.position } shouldContainExactly
+                stats.seasons.single().entries.map { it.guestId to it.position.current } shouldContainExactly
                     listOf("kari" to 1, "ola" to 2)
             }
 
@@ -190,7 +190,7 @@ class SkiRideStatsQueryServiceTest :
 
                 listOf(season.seasonId, season.name, season.type) shouldContainExactly
                     listOf(31, "2026/2027", "Winter")
-                season.entries.single().dropheight shouldBe 1100
+                season.entries.single().dropheight.current shouldBe 1100
             }
 
             should("use the season id as the name and no type when the season is not known") {
@@ -200,7 +200,7 @@ class SkiRideStatsQueryServiceTest :
 
                 season.name shouldBe "31"
                 season.type shouldBe null
-                season.entries.single().dropheight shouldBe 600
+                season.entries.single().dropheight.current shouldBe 600
             }
         }
 
@@ -287,7 +287,7 @@ class SkiRideStatsQueryServiceTest :
                     .shouldBeInstanceOf<SkiRideStatsResult.Listed>().stats
 
                 stats.weeks.single().entries.map { it.guestId to it.position } shouldContainExactly listOf("ola" to 2)
-                stats.seasons.single().entries.map { it.guestId to it.position } shouldContainExactly
+                stats.seasons.single().entries.map { it.guestId to it.position.current } shouldContainExactly
                     listOf("ola" to 2)
             }
 
@@ -317,7 +317,7 @@ class SkiRideStatsQueryServiceTest :
 
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
-                entry.skiDays shouldBe 4
+                entry.skiDays.current shouldBe 4
                 entry.avgDropheightPerSkiDay shouldBe 3250
                 entry.maxDropheightInDay shouldBe SkiRideBestDay(LocalDate(2026, 12, 6), 5000)
                 entry.avgSkiDaysPerMonth shouldBe 1.3
@@ -341,15 +341,50 @@ class SkiRideStatsQueryServiceTest :
 
                 val entries = listed("2026-12-01", "2026-12-15").seasons.single().entries
 
-                entries.associate { it.guestId to it.comparedToPreviousSeason } shouldBe
+                entries.associate { it.guestId to it.skiDays.diff } shouldBe
                     mapOf("ola" to -1, "per" to 1)
             }
 
-            should("give no comparison when no day of the previous season is stored") {
+            should("compare with zero, and give no previous position, when no day of the previous season is stored") {
                 dayRepository.upsertDay(listOf(stat("ola", "2026-12-05", 10)), "system")
 
-                listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
-                    .comparedToPreviousSeason.shouldBeNull()
+                val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
+
+                entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = 0, diff = 1)
+                entry.dropheight shouldBe DropHeightSeasonStat(current = 10, previous = 0, diff = 10)
+                entry.position shouldBe PositionSeasonStat(current = 1, previous = null, diff = null)
+            }
+
+            should("compare the dropheight and the position with the previous winter season") {
+                dayRepository.upsertDay(
+                    listOf(
+                        stat("ola", "2025-02-01", 30, seasonId = 29),
+                        stat("kari", "2025-02-01", 20, seasonId = 29),
+                        stat("ola", "2026-12-05", 10),
+                        stat("kari", "2026-12-05", 40),
+                    ),
+                    "system",
+                )
+
+                val entries = listed("2026-12-01", "2026-12-15").seasons.single().entries.associateBy { it.guestId }
+
+                entries.getValue("kari").dropheight shouldBe
+                    DropHeightSeasonStat(current = 40, previous = 20, diff = 20)
+                entries.getValue("kari").position shouldBe
+                    PositionSeasonStat(current = 1, previous = 2, diff = -1)
+                entries.getValue("ola").dropheight shouldBe
+                    DropHeightSeasonStat(current = 10, previous = 30, diff = -20)
+                entries.getValue("ola").position shouldBe PositionSeasonStat(current = 2, previous = 1, diff = 1)
+            }
+
+            should("give no previous position for a guest that did not ski in the previous season") {
+                dayRepository.upsertDay(
+                    listOf(stat("kari", "2025-02-01", 20, seasonId = 29), stat("ola", "2026-12-05", 10)),
+                    "system",
+                )
+
+                listed("2026-12-01", "2026-12-15").seasons.single().entries.single().position shouldBe
+                    PositionSeasonStat(current = 1, previous = null, diff = null)
             }
 
             should("compare with zero when the previous season has rows but no ski day of the guest") {
@@ -359,7 +394,7 @@ class SkiRideStatsQueryServiceTest :
                 )
 
                 listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
-                    .comparedToPreviousSeason shouldBe 1
+                    .skiDays.diff shouldBe 1
             }
 
             should("compare each season of a window that has two seasons with the one before it") {
@@ -375,7 +410,7 @@ class SkiRideStatsQueryServiceTest :
 
                 val seasons = listed("2026-02-01", "2026-12-15").seasons
 
-                seasons.map { it.seasonId to it.entries.single().comparedToPreviousSeason } shouldContainExactly
+                seasons.map { it.seasonId to it.entries.single().skiDays.diff } shouldContainExactly
                     listOf(31 to 1, 33 to -1)
             }
 
@@ -384,7 +419,7 @@ class SkiRideStatsQueryServiceTest :
 
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
-                entry.skiDays shouldBe 0
+                entry.skiDays.current shouldBe 0
                 entry.avgDropheightPerSkiDay.shouldBeNull()
                 entry.avgSkiDaysPerMonth.shouldBeNull()
                 entry.monthMostSkiDays.shouldBeNull()

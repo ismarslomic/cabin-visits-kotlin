@@ -4599,6 +4599,26 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.skirides.DropHeightSeasonStat",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.DropHeightSeasonStat$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.DropHeightSeasonStat$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.skirides.MonthlySkiDaysCount",
       "fields": [
         {
@@ -4611,6 +4631,46 @@
     },
     {
       "type": "no.slomic.smarthytte.skirides.MonthlySkiDaysCount$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.PositionSeasonStat",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.PositionSeasonStat$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.PositionSeasonStat$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiDaysSeasonStat",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiDaysSeasonStat$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.skirides.SkiDaysSeasonStat$Companion",
       "methods": [
         {
           "name": "serializer",

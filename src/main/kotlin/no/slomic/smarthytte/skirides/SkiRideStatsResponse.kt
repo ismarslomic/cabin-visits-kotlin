@@ -133,22 +133,9 @@ data class SkiRideStatsSeasonEntryResponse(
     @JsonSchema.Description("Last name of the guest.")
     @JsonSchema.Example("\"Nordmann\"")
     val lastName: String,
-    @JsonSchema.Description("Vertical drop in metres of the guest in the whole season.")
-    @JsonSchema.Example("215000")
-    val dropheight: Int,
-    @JsonSchema.Description(POSITION_DESCRIPTION)
-    @JsonSchema.Example("1")
-    val position: Int,
-    @JsonSchema.Description("Number of days in the season on which the guest skied (a dropheight above zero).")
-    @JsonSchema.Example("24")
-    val skiDays: Int,
-    @JsonSchema.Description(
-        "Ski days of this season minus the ski days of the guest in the previous winter season (the season number " +
-            "minus 2). Positive means more ski days than last season. Null when no day of the previous season is " +
-            "stored for the family; a guest who did not ski then counts as zero.",
-    )
-    @JsonSchema.Example("4")
-    val comparedToPreviousSeason: Int?,
+    val dropheight: DropHeightSeasonStat,
+    val position: PositionSeasonStat,
+    val skiDays: SkiDaysSeasonStat,
     @JsonSchema.Description(
         "Average dropheight in metres of a ski day in the season, rounded to whole metres. Null if the guest has no " +
             "ski day.",
@@ -164,6 +151,65 @@ data class SkiRideStatsSeasonEntryResponse(
     val avgSkiDaysPerMonth: Double?,
     val monthMostSkiDays: MonthlySkiDaysCount?,
     val monthFewestSkiDays: MonthlySkiDaysCount?,
+)
+
+@JsonSchema.Description(
+    "The vertical drop in metres of a guest in a season compared with the previous winter season (the season " +
+        "number minus 2). Higher is better: diff is current minus previous, so a positive diff means more vertical " +
+        "drop than the previous season. A guest who did not ski in the previous season, or a previous season that " +
+        "is not stored, counts as zero.",
+)
+@Serializable
+data class DropHeightSeasonStat(
+    @JsonSchema.Description("The vertical drop in metres in this season.")
+    @JsonSchema.Example("215000")
+    val current: Int,
+    @JsonSchema.Description(
+        "The vertical drop in metres in the previous winter season, zero when the guest did not ski.",
+    )
+    @JsonSchema.Example("180000")
+    val previous: Int,
+    @JsonSchema.Description("Current minus previous. Positive is better.")
+    @JsonSchema.Example("35000")
+    val diff: Int,
+)
+
+@JsonSchema.Description(
+    "The number of ski days (a dropheight above zero) of a guest in a season compared with the previous winter " +
+        "season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff " +
+        "means more ski days than the previous season. A guest who did not ski in the previous season, or a " +
+        "previous season that is not stored, counts as zero.",
+)
+@Serializable
+data class SkiDaysSeasonStat(
+    @JsonSchema.Description("The number of ski days in this season.")
+    @JsonSchema.Example("24")
+    val current: Int,
+    @JsonSchema.Description("The number of ski days in the previous winter season, zero when the guest did not ski.")
+    @JsonSchema.Example("20")
+    val previous: Int,
+    @JsonSchema.Description("Current minus previous. Positive is better.")
+    @JsonSchema.Example("4")
+    val diff: Int,
+)
+
+@JsonSchema.Description(
+    "The position of a guest in a season compared with the previous winter season (the season number minus 2). " +
+        "Lower is better: diff is current minus previous, so a negative diff means the guest moved up the ranking. " +
+        "Previous and diff are null when the guest was not among the family members that skied in the previous " +
+        "season. The position is computed from the stored days, as described for position.",
+)
+@Serializable
+data class PositionSeasonStat(
+    @JsonSchema.Description(POSITION_DESCRIPTION)
+    @JsonSchema.Example("1")
+    val current: Int,
+    @JsonSchema.Description("The position in the previous winter season. Null when the guest did not ski then.")
+    @JsonSchema.Example("2")
+    val previous: Int?,
+    @JsonSchema.Description("Current minus previous. Negative is better. Null when previous is null.")
+    @JsonSchema.Example("-1")
+    val diff: Int?,
 )
 
 @JsonSchema.Description(
@@ -197,6 +243,15 @@ data class MonthlySkiDaysCount(
     @JsonSchema.Example("8")
     val skiDays: Int,
 )
+
+internal fun dropHeightStat(current: Int, previous: Int) =
+    DropHeightSeasonStat(current = current, previous = previous, diff = current - previous)
+
+internal fun skiDaysStat(current: Int, previous: Int) =
+    SkiDaysSeasonStat(current = current, previous = previous, diff = current - previous)
+
+internal fun positionStat(current: Int, previous: Int?) =
+    PositionSeasonStat(current = current, previous = previous, diff = previous?.let { current - it })
 
 private const val POSITION_DESCRIPTION =
     "Position of the guest among the family members that skied in the same period, by dropheight, highest " +
