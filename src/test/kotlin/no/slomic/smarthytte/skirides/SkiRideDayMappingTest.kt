@@ -46,7 +46,7 @@ class SkiRideDayMappingTest :
             should("not look at isPrivate and frozen, only at the value") {
                 val stats = day(listOf(DayEntry(1003, 700, isPrivate = true)), isFrozen = false).toFamilyStats(family)
 
-                stats.map { it.guestId to it.dropheight } shouldContainExactly listOf("per" to 700)
+                stats.map { it.guestId to it.dropHeight } shouldContainExactly listOf("per" to 700)
             }
 
             should("give nothing when only friends skied") {
@@ -54,7 +54,7 @@ class SkiRideDayMappingTest :
             }
 
             should("keep a value of zero") {
-                day(listOf(DayEntry(1001, 0))).toFamilyStats(family).single().dropheight shouldBe 0
+                day(listOf(DayEntry(1001, 0))).toFamilyStats(family).single().dropHeight shouldBe 0
             }
         }
 

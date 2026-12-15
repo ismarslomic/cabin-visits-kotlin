@@ -58,7 +58,7 @@ with the `-e` option:
 | `JLR_VIN`                                    | Yes      | N/A                    | VIN of the vehicle to read trips for. |
 | `JLR_PRIVATE_KEY`                            | Yes      | N/A                    | Unencrypted RSA private key (PEM, PKCS#8 or PKCS#1, at least 2048 bits) of the credential. A literal `\n` can replace the line breaks. A secret. It is read at startup, so it must be a valid key also when `VEHICLE_TRIP_SYNC_ENABLED` is `false`. |
 | `JLR_FETCH_INTERVAL_HOURS`                   | No       | 12                     | Outside the reservation window, vehicle trips are fetched when the last fetch is this many hours old. |
-| `SKI_RIDE_STATS_SYNC_ENABLED`                | No       | `false`                | Enable the sync of the dropheight per day of the family from the ski resort app API, and its initial load. See [DEVELOPER.md](DEVELOPER.md#ski-ride-stats-dropheight-per-day). |
+| `SKI_RIDE_STATS_SYNC_ENABLED`                | No       | `false`                | Enable the sync of the drop height per day of the family from the ski resort app API, and its initial load. See [DEVELOPER.md](DEVELOPER.md#ski-ride-stats-drop-height-per-day). |
 | `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`           | No       | `15`                   | Minutes between two passes of the ski ride stats sync. |
 | `SKI_RIDE_STATS_API_BASE_URL`, `SKI_RIDE_STATS_AUTH_BASE_URL` | No | N/A          | Hosts of the ski resort app API and of its auth server. |
 | `SKI_RIDE_STATS_TOKEN_PATH`, `SKI_RIDE_STATS_DAY_PATH`, `SKI_RIDE_STATS_PERIODS_PATH` | No | N/A | Paths of the token endpoint, the day leaderboard (with `{date}`) and the list of periods. |

@@ -96,12 +96,15 @@ class SkiRideStatsQueryService(
         previousSeason: List<GuestPeriodTotal>?,
         season: SkiRideSeason?,
         guestsById: Map<String, Guest>,
-    ) = SkiRideStatsSeasonResponse(
-        seasonId = seasonId,
-        name = season?.name ?: seasonId.toString(),
-        type = season?.type,
-        entries = totals.rankedGuests(guestsById).map { it.toSeasonEntry(previousSeason) },
-    )
+    ): SkiRideStatsSeasonResponse {
+        val previousPositions = previousSeason.positionsByGuest()
+        return SkiRideStatsSeasonResponse(
+            seasonId = seasonId,
+            name = season?.name ?: seasonId.toString(),
+            type = season?.type,
+            entries = totals.rankedGuests(guestsById).map { it.toSeasonEntry(previousSeason, previousPositions) },
+        )
+    }
 
     private fun rangeError(from: LocalDate, toExclusive: LocalDate): String? = when {
         toExclusive <= from -> "to must be after from"
@@ -112,12 +115,12 @@ class SkiRideStatsQueryService(
 
 /** The entries of one period sorted by position, then first name, then guest id. An unknown guest is left out. */
 private fun List<GuestTotal>.toEntries(guestsById: Map<String, Guest>): List<SkiRideStatsEntryResponse> =
-    rankedGuests(guestsById, GuestTotal::guestId, GuestTotal::dropheight).map {
+    rankedGuests(guestsById, GuestTotal::guestId, GuestTotal::dropHeight).map {
         SkiRideStatsEntryResponse(
             guestId = it.guest.id,
             firstName = it.guest.firstName,
             lastName = it.guest.lastName,
-            dropheight = it.total.dropheight,
+            dropHeight = it.total.dropHeight,
             position = it.position,
         )
     }
@@ -132,9 +135,9 @@ private data class RankedGuest<T>(val guest: Guest, val total: T, val position: 
 private fun <T> List<T>.rankedGuests(
     guestsById: Map<String, Guest>,
     guestIdOf: (T) -> String,
-    dropheightOf: (T) -> Int,
+    dropHeightOf: (T) -> Int,
 ): List<RankedGuest<T>> {
-    val positions = map { GuestTotal(guestIdOf(it), dropheightOf(it)) }
+    val positions = map { GuestTotal(guestIdOf(it), dropHeightOf(it)) }
         .withPositions()
         .associate { it.guestId to it.position }
     return mapNotNull { total ->
@@ -144,7 +147,7 @@ private fun <T> List<T>.rankedGuests(
 }
 
 private fun List<GuestPeriodTotal>.rankedGuests(guestsById: Map<String, Guest>) =
-    rankedGuests(guestsById, GuestPeriodTotal::guestId, GuestPeriodTotal::dropheight)
+    rankedGuests(guestsById, GuestPeriodTotal::guestId, GuestPeriodTotal::dropHeight)
 
 private fun List<GuestPeriodTotal>?.skiDaysOf(guestId: String): Int? =
     this?.firstOrNull { it.guestId == guestId }?.skiDays ?: this?.let { 0 }
@@ -154,31 +157,42 @@ private fun RankedGuest<GuestPeriodTotal>.toWeekEntry(previousWeek: List<GuestPe
         guestId = guest.id,
         firstName = guest.firstName,
         lastName = guest.lastName,
-        dropheight = total.dropheight,
+        dropHeight = total.dropHeight,
         position = position,
         skiDays = total.skiDays,
         comparedToPreviousWeek = total.skiDays - (previousWeek.skiDaysOf(guest.id) ?: 0),
-        avgDropheightPerSkiDay = total.avgDropheightPerSkiDay(),
-        maxDropheightInDay = total.bestDay?.toResponse(),
+        avgDropHeightPerSkiDay = total.avgDropHeightPerSkiDay(),
+        maxDropHeightInDay = total.bestDay?.toResponse(),
     )
 
-private fun RankedGuest<GuestPeriodTotal>.toSeasonEntry(previousSeason: List<GuestPeriodTotal>?) =
-    SkiRideStatsSeasonEntryResponse(
+private fun List<GuestPeriodTotal>?.positionsByGuest(): Map<String, Int> =
+    this?.map { GuestTotal(it.guestId, it.dropHeight) }?.withPositions()?.associate { it.guestId to it.position }
+        ?: emptyMap()
+
+private fun RankedGuest<GuestPeriodTotal>.toSeasonEntry(
+    previousSeason: List<GuestPeriodTotal>?,
+    previousPositions: Map<String, Int>,
+): SkiRideStatsSeasonEntryResponse {
+    val previous = previousSeason?.firstOrNull { it.guestId == guest.id }
+    // A season that is not stored gives no comparison, a guest that did not ski then counts as zero
+    val previousDropHeight = previousSeason?.let { previous?.dropHeight ?: 0 }
+    val previousSkiDays = previousSeason?.let { previous?.skiDays ?: 0 }
+    return SkiRideStatsSeasonEntryResponse(
         guestId = guest.id,
         firstName = guest.firstName,
         lastName = guest.lastName,
-        dropheight = total.dropheight,
-        position = position,
-        skiDays = total.skiDays,
-        comparedToPreviousSeason = previousSeason.skiDaysOf(guest.id)?.let { total.skiDays - it },
-        avgDropheightPerSkiDay = total.avgDropheightPerSkiDay(),
-        maxDropheightInDay = total.bestDay?.toResponse(),
+        dropHeight = dropHeightStat(total.dropHeight, previousDropHeight),
+        position = positionStat(position, previousPositions[guest.id]),
+        skiDays = skiDaysStat(total.skiDays, previousSkiDays),
+        avgDropHeightPerSkiDay = total.avgDropHeightPerSkiDay(),
+        maxDropHeightInDay = total.bestDay?.toResponse(),
         avgSkiDaysPerMonth = total.avgSkiDaysPerMonth(),
         monthMostSkiDays = total.monthMostSkiDays()?.toResponse(),
         monthFewestSkiDays = total.monthFewestSkiDays()?.toResponse(),
     )
+}
 
-private fun BestDay.toResponse() = SkiRideBestDay(date = date, dropheight = dropheight)
+private fun BestDay.toResponse() = SkiRideBestDay(date = date, dropHeight = dropHeight)
 
 private fun MonthSkiDays.toResponse() =
     MonthlySkiDaysCount(monthNumber = month.ordinal + 1, monthName = monthNameOf(month), skiDays = skiDays)

@@ -18,7 +18,7 @@ object SkiRideDayStatTable : AuditedIdTable<String>(name = "ski_ride_day_stat") 
     val guest: Column<EntityID<String>> =
         reference("guest_id", GuestTable.id, onDelete = ReferenceOption.CASCADE)
     val date: Column<LocalDate> = date("date")
-    val dropheight: Column<Int> = integer("dropheight")
+    val dropHeight: Column<Int> = integer("dropheight")
     val seasonId: Column<Int> = integer("season_id")
     val sourceUpdatedTime: Column<Instant> = timestamp("source_updated_time")
 
@@ -30,7 +30,7 @@ class SkiRideDayStatEntity(id: EntityID<String>) : AuditedEntity<String>(id, Ski
 
     var guest: EntityID<String> by SkiRideDayStatTable.guest
     var date: LocalDate by SkiRideDayStatTable.date
-    var dropheight: Int by SkiRideDayStatTable.dropheight
+    var dropHeight: Int by SkiRideDayStatTable.dropHeight
     var seasonId: Int by SkiRideDayStatTable.seasonId
     var sourceUpdatedTime: Instant by SkiRideDayStatTable.sourceUpdatedTime
 }

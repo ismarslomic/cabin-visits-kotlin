@@ -16,8 +16,8 @@ import kotlin.time.Instant
 
 private val SOURCE_TIME = Instant.parse("2026-12-06T02:16:43Z")
 
-private fun stat(guestId: String, date: String, dropheight: Int, seasonId: Int = 31, source: Instant = SOURCE_TIME) =
-    SkiRideDayStat(guestId, LocalDate.parse(date), dropheight, seasonId, source)
+private fun stat(guestId: String, date: String, dropHeight: Int, seasonId: Int = 31, source: Instant = SOURCE_TIME) =
+    SkiRideDayStat(guestId, LocalDate.parse(date), dropHeight, seasonId, source)
 
 class SqliteSkiRideDayStatRepositoryTest :
     StringSpec({
@@ -79,7 +79,7 @@ class SqliteSkiRideDayStatRepositoryTest :
             results shouldContainExactly listOf(PersistenceResult.UPDATED)
             versionOf("ola", "2026-12-05") shouldBe 2
             repository.findBetween(LocalDate(2026, 12, 5), LocalDate(2026, 12, 6)).single().let {
-                it.dropheight shouldBe 4000
+                it.dropHeight shouldBe 4000
                 it.sourceUpdatedTime shouldBe later
             }
             transaction { SkiRideDayStatTable.selectAll().single()[SkiRideDayStatTable.updatedBy] } shouldBe "other"
@@ -113,7 +113,7 @@ class SqliteSkiRideDayStatRepositoryTest :
             )
 
             repository.findBetween(LocalDate(2026, 12, 5), LocalDate(2026, 12, 8)).map {
-                it.guestId to it.dropheight
+                it.guestId to it.dropHeight
             } shouldContainExactly
                 listOf("kari" to 1, "ola" to 2, "ola" to 3)
         }
@@ -128,7 +128,7 @@ class SqliteSkiRideDayStatRepositoryTest :
                 "system",
             )
 
-            repository.findBySeasonIds(setOf(31)).map { it.dropheight } shouldContainExactly listOf(6, 7)
+            repository.findBySeasonIds(setOf(31)).map { it.dropHeight } shouldContainExactly listOf(6, 7)
             repository.findBySeasonIds(emptySet()).shouldBeEmpty()
         }
 

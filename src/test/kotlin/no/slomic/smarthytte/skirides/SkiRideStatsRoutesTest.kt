@@ -12,6 +12,7 @@ import io.ktor.server.testing.testApplication
 import io.mockk.mockk
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -119,15 +120,24 @@ class SkiRideStatsRoutesTest :
                 day.keys shouldBe setOf("date", "entries")
                 day["date"]?.jsonPrimitive?.content shouldBe "2026-12-05"
                 val entry = day.getValue("entries").jsonArray.single().jsonObject
-                entry.keys shouldBe setOf("guestId", "firstName", "lastName", "dropheight", "position")
+                entry.keys shouldBe setOf("guestId", "firstName", "lastName", "dropHeight", "position")
                 entry["guestId"]?.jsonPrimitive?.content shouldBe "ola"
                 entry["firstName"]?.jsonPrimitive?.content shouldBe "Ola"
-                entry["dropheight"]?.jsonPrimitive?.int shouldBe 3682
+                entry["dropHeight"]?.jsonPrimitive?.int shouldBe 3682
                 entry["position"]?.jsonPrimitive?.int shouldBe 1
                 body.getValue("weeks").jsonArray.single().jsonObject.keys shouldBe
                     setOf("weekYear", "weekNumber", "entries")
                 body.getValue("seasons").jsonArray.single().jsonObject.keys shouldBe
                     setOf("seasonId", "name", "type", "entries")
+                val seasonEntry = body.getValue("seasons").jsonArray.single().jsonObject
+                    .getValue("entries").jsonArray.single().jsonObject
+                // No day of the previous season is stored, so there is nothing to compare with
+                listOf("dropHeight" to 3682, "skiDays" to 1, "position" to 1).forEach { (name, current) ->
+                    val stat = seasonEntry.getValue(name).jsonObject
+                    stat["current"]?.jsonPrimitive?.int shouldBe current
+                    (stat["previous"] ?: JsonNull) shouldBe JsonNull
+                    (stat["diff"] ?: JsonNull) shouldBe JsonNull
+                }
             }
         }
 

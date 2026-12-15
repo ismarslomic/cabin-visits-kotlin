@@ -114,7 +114,7 @@ The messages can hold technical details (the JLR device login link and code), so
 `allowService = false`: the MagicMirror API key gets `403`. `PUT` records the admin's `guest.id` in `issue.updated_by`. An unknown or non-numeric id is `404`
 (`NOT_FOUND`), a stale `version` is `412` (`VERSION_MISMATCH`), an invalid `read`, `status` or `limit` filter is `400` (`INVALID_REQUEST`).
 
-**Ski ride stats** (dropheight per day of the family, see `docs/solution_architecture.md`)
+**Ski ride stats** (drop height per day of the family, see `docs/solution_architecture.md`)
 
 | Operation                                                              | ADMIN | FAMILY_USER | GUEST_USER | Service (API key) |
 |:-----------------------------------------------------------------------|:------|:------------|:-----------|:------------------|

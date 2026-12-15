@@ -147,7 +147,7 @@ erDiagram
 | **jlr_token**           | The rotating refresh token of the JLR Data Hub login (one row, `id` = 1). A secret kept as plain text, so the DB file and its backups are as sensitive as the private key. Internal, no audit columns. | internal      |
 | **reservation**         | Stores cabin reservations, including planned start/end times and calculated actual check-in and check-out times. | raw + derived |
 | **reservation_guest**   | Links reservations with guests in a many-to-many relationship. `from_date`/`to_date` (ISO dates, both inclusive) are the guest's own stay when it is shorter than the reservation; null means the guest follows the reservation. | derived       |
-| **ski_ride_day_stat**   | The dropheight in metres of one family member on one resort day (unique per `guest_id` and `date`). A day without rides has no row. Deleted with the guest. See [ski_ride_day_stat](#ski_ride_day_stat). | raw           |
+| **ski_ride_day_stat**   | The drop height in metres of one family member on one resort day (unique per `guest_id` and `date`). A day without rides has no row. Deleted with the guest. See [ski_ride_day_stat](#ski_ride_day_stat). | raw           |
 | **ski_ride_season**     | The seasons of the ski resort app (`id` as the API gives it, `name`, `type` Winter or Summer), from the periods call. | raw           |
 | **ski_ride_token**      | The rotating refresh token of the ski resort app login (one row, `id` = 1). A secret kept as plain text. Internal, no audit columns. | internal      |
 | **sync_checkpoint**     | Stores the last synchronization checkpoints for various data sources.                                            | raw           |

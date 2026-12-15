@@ -13,11 +13,11 @@ fun SkiRideDayResponse.toFamilyStats(familyProfiles: Map<Long, String>): List<Sk
     entries.filter { it.profileId in familyProfiles }.mapNotNull { toStat(it, familyProfiles) }
 
 private fun SkiRideDayResponse.toStat(entry: SkiRideEntryResponse, familyProfiles: Map<Long, String>): SkiRideDayStat? =
-    entry.value?.let { dropheight ->
+    entry.value?.let { dropHeight ->
         SkiRideDayStat(
             guestId = familyProfiles.getValue(entry.profileId),
             date = periodData.startDate,
-            dropheight = dropheight,
+            dropHeight = dropHeight,
             seasonId = seasonNumber(),
             sourceUpdatedTime = updatedAtUtc,
         )

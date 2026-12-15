@@ -10,15 +10,15 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlin.time.Instant
 
-private fun stat(guestId: String, date: String, dropheight: Int, seasonId: Int = 31) = SkiRideDayStat(
+private fun stat(guestId: String, date: String, dropHeight: Int, seasonId: Int = 31) = SkiRideDayStat(
     guestId = guestId,
     date = LocalDate.parse(date),
-    dropheight = dropheight,
+    dropHeight = dropHeight,
     seasonId = seasonId,
     sourceUpdatedTime = Instant.parse("2026-12-06T02:16:43Z"),
 )
 
-private fun List<GuestPeriodTotal>.dropheights() = map { it.guestId to it.dropheight }
+private fun List<GuestPeriodTotal>.dropHeights() = map { it.guestId to it.dropHeight }
 
 private fun total(vararg rows: SkiRideDayStat) = rows.toList().toPeriodTotal("ola")
 
@@ -51,9 +51,9 @@ class SkiRideAggregationTest :
                     stat("kari", "2026-12-05", 3),
                 ).totalsPerWeek()
 
-                totals.getValue(2026 to 49).dropheights() shouldContainExactlyInAnyOrder
+                totals.getValue(2026 to 49).dropHeights() shouldContainExactlyInAnyOrder
                     listOf("ola" to 120, "kari" to 3)
-                totals.getValue(2026 to 50).dropheights() shouldContainExactly listOf("ola" to 1000)
+                totals.getValue(2026 to 50).dropHeights() shouldContainExactly listOf("ola" to 1000)
             }
 
             should("use the week-based year around New Year") {
@@ -64,8 +64,8 @@ class SkiRideAggregationTest :
                 )
                     .totalsPerWeek()
 
-                totals.getValue(2026 to 53).dropheights() shouldContainExactly listOf("ola" to 12)
-                totals.getValue(2027 to 1).dropheights() shouldContainExactly listOf("ola" to 1)
+                totals.getValue(2026 to 53).dropHeights() shouldContainExactly listOf("ola" to 12)
+                totals.getValue(2027 to 1).dropHeights() shouldContainExactly listOf("ola" to 1)
             }
         }
 
@@ -78,17 +78,17 @@ class SkiRideAggregationTest :
                     stat("kari", "2026-12-08", 5, seasonId = 31),
                 ).totalsPerSeason()
 
-                totals.getValue(31).dropheights() shouldContainExactlyInAnyOrder listOf("ola" to 1010, "kari" to 5)
-                totals.getValue(29).dropheights() shouldContainExactly listOf("ola" to 400)
+                totals.getValue(31).dropHeights() shouldContainExactlyInAnyOrder listOf("ola" to 1010, "kari" to 5)
+                totals.getValue(29).dropHeights() shouldContainExactly listOf("ola" to 400)
             }
         }
 
         context("toPeriodTotal") {
-            should("count a ski day for every day with a dropheight above zero, and not a day of zero") {
+            should("count a ski day for every day with a drop height above zero, and not a day of zero") {
                 val total = total(stat("ola", "2026-12-05", 100), stat("ola", "2026-12-06", 0))
 
                 total.skiDays shouldBe 1
-                total.dropheight shouldBe 100
+                total.dropHeight shouldBe 100
             }
 
             should("find the best day, the earliest of equal days") {
@@ -117,7 +117,7 @@ class SkiRideAggregationTest :
 
                 total.skiDays shouldBe 0
                 total.bestDay.shouldBeNull()
-                total.avgDropheightPerSkiDay().shouldBeNull()
+                total.avgDropHeightPerSkiDay().shouldBeNull()
                 total.avgSkiDaysPerMonth().shouldBeNull()
                 total.monthMostSkiDays().shouldBeNull()
                 total.monthFewestSkiDays().shouldBeNull()
@@ -133,8 +133,8 @@ class SkiRideAggregationTest :
                 stat("ola", "2027-01-09", 1000),
             )
 
-            should("give the average dropheight per ski day in whole metres") {
-                total.avgDropheightPerSkiDay() shouldBe 3400
+            should("give the average drop height per ski day in whole metres") {
+                total.avgDropHeightPerSkiDay() shouldBe 3400
             }
 
             should("give the average ski days per month over the months with a ski day, with one decimal") {
@@ -163,7 +163,7 @@ class SkiRideAggregationTest :
         }
 
         context("withPositions") {
-            should("rank by dropheight, highest first") {
+            should("rank by drop height, highest first") {
                 val ranked = listOf(GuestTotal("a", 10), GuestTotal("b", 30), GuestTotal("c", 20)).withPositions()
 
                 ranked.map { it.guestId to it.position } shouldContainExactly listOf("b" to 1, "c" to 2, "a" to 3)
