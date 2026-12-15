@@ -5556,11 +5556,9 @@
       "DropHeightSeasonStat": {
         "type": "object",
         "title": "DropHeightSeasonStat",
-        "description": "The vertical drop in metres of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more vertical drop than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
+        "description": "The vertical drop in metres of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more vertical drop than the previous season. A guest who did not ski in the previous season counts as zero. Previous and diff are null when no day of the previous season is stored for the family.",
         "required": [
-          "current",
-          "previous",
-          "diff"
+          "current"
         ],
         "properties": {
           "current": {
@@ -5569,13 +5567,19 @@
             "example": 215000
           },
           "previous": {
-            "type": "integer",
-            "description": "The vertical drop in metres in the previous winter season, zero when the guest did not ski.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The vertical drop in metres in the previous winter season, zero when the guest did not ski. Null when no day of the previous season is stored for the family.",
             "example": 180000
           },
           "diff": {
-            "type": "integer",
-            "description": "Current minus previous. Positive is better.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Current minus previous. Positive is better. Null when previous is null.",
             "example": 35000
           }
         }
@@ -5583,7 +5587,7 @@
       "PositionSeasonStat": {
         "type": "object",
         "title": "PositionSeasonStat",
-        "description": "The position of a guest in a season compared with the previous winter season (the season number minus 2). Lower is better: diff is current minus previous, so a negative diff means the guest moved up the ranking. Previous and diff are null when the guest was not among the family members that skied in the previous season. The position is computed from the stored days, as described for position.",
+        "description": "The position of a guest in a season compared with the previous winter season (the season number minus 2). Lower is better: diff is current minus previous, so a negative diff means the guest moved up the ranking. Previous and diff are null when the guest was not among the family members that skied in the previous season, and when no day of it is stored for the family. The position is computed from the stored days, as described for position.",
         "required": [
           "current"
         ],
@@ -5598,7 +5602,7 @@
               "integer",
               "null"
             ],
-            "description": "The position in the previous winter season. Null when the guest did not ski then.",
+            "description": "The position in the previous winter season. Null when the guest did not ski then, or when no day of it is stored.",
             "example": 2
           },
           "diff": {
@@ -5614,11 +5618,9 @@
       "SkiDaysSeasonStat": {
         "type": "object",
         "title": "SkiDaysSeasonStat",
-        "description": "The number of ski days (a drop height above zero) of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more ski days than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
+        "description": "The number of ski days (a drop height above zero) of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more ski days than the previous season. A guest who did not ski in the previous season counts as zero. Previous and diff are null when no day of the previous season is stored for the family.",
         "required": [
-          "current",
-          "previous",
-          "diff"
+          "current"
         ],
         "properties": {
           "current": {
@@ -5627,13 +5629,19 @@
             "example": 24
           },
           "previous": {
-            "type": "integer",
-            "description": "The number of ski days in the previous winter season, zero when the guest did not ski.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of ski days in the previous winter season, zero when the guest did not ski. Null when no day of the previous season is stored for the family.",
             "example": 20
           },
           "diff": {
-            "type": "integer",
-            "description": "Current minus previous. Positive is better.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Current minus previous. Positive is better. Null when previous is null.",
             "example": 4
           }
         }

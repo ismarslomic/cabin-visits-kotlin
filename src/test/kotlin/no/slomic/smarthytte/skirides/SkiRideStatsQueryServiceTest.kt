@@ -345,13 +345,13 @@ class SkiRideStatsQueryServiceTest :
                     mapOf("ola" to -1, "per" to 1)
             }
 
-            should("compare with zero, and give no previous position, when no day of the previous season is stored") {
+            should("give no comparison when no day of the previous season is stored") {
                 dayRepository.upsertDay(listOf(stat("ola", "2026-12-05", 10)), "system")
 
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
-                entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = 0, diff = 1)
-                entry.dropHeight shouldBe DropHeightSeasonStat(current = 10, previous = 0, diff = 10)
+                entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = null, diff = null)
+                entry.dropHeight shouldBe DropHeightSeasonStat(current = 10, previous = null, diff = null)
                 entry.position shouldBe PositionSeasonStat(current = 1, previous = null, diff = null)
             }
 
