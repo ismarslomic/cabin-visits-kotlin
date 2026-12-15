@@ -16,10 +16,10 @@ import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.utils.TestDbSetup
 import kotlin.time.Instant
 
-private fun stat(guestId: String, date: String, dropheight: Int, seasonId: Int = 31) = SkiRideDayStat(
+private fun stat(guestId: String, date: String, dropHeight: Int, seasonId: Int = 31) = SkiRideDayStat(
     guestId = guestId,
     date = LocalDate.parse(date),
-    dropheight = dropheight,
+    dropHeight = dropHeight,
     seasonId = seasonId,
     sourceUpdatedTime = Instant.parse("2026-12-06T02:16:43Z"),
 )
@@ -65,7 +65,7 @@ class SkiRideStatsQueryServiceTest :
                 stats.from shouldBe LocalDate(2026, 12, 1)
                 stats.to shouldBe LocalDate(2026, 12, 15)
                 stats.days.map { it.date } shouldContainExactly listOf(LocalDate(2026, 12, 5), LocalDate(2026, 12, 7))
-                stats.days.first().entries.map { Triple(it.guestId, it.dropheight, it.position) } shouldContainExactly
+                stats.days.first().entries.map { Triple(it.guestId, it.dropHeight, it.position) } shouldContainExactly
                     listOf(Triple("kari", 3682, 1), Triple("ola", 2500, 2))
                 stats.days.first().entries.first().firstName shouldBe "Kari"
                 stats.days.first().entries.first().lastName shouldBe "kari"
@@ -130,9 +130,9 @@ class SkiRideStatsQueryServiceTest :
 
                 val stats = listed("2026-12-02", "2026-12-05")
 
-                stats.days.single().entries.single().dropheight shouldBe 20
+                stats.days.single().entries.single().dropHeight shouldBe 20
                 stats.weeks.map {
-                    Triple(it.weekYear, it.weekNumber, it.entries.single().dropheight)
+                    Triple(it.weekYear, it.weekNumber, it.entries.single().dropHeight)
                 } shouldContainExactly
                     listOf(Triple(2026, 49, 123))
             }
@@ -149,7 +149,7 @@ class SkiRideStatsQueryServiceTest :
 
                 val weeks = listed("2026-12-06", "2026-12-14").weeks
 
-                weeks.map { it.weekNumber to it.entries.single().dropheight } shouldContainExactly
+                weeks.map { it.weekNumber to it.entries.single().dropHeight } shouldContainExactly
                     listOf(49 to 1, 50 to 110)
             }
 
@@ -165,7 +165,7 @@ class SkiRideStatsQueryServiceTest :
 
                 val stats = listed("2026-12-01", "2026-12-15")
 
-                stats.weeks.single().entries.map { Triple(it.guestId, it.dropheight, it.position) } shouldContainExactly
+                stats.weeks.single().entries.map { Triple(it.guestId, it.dropHeight, it.position) } shouldContainExactly
                     listOf(Triple("kari", 700, 1), Triple("ola", 600, 2))
                 stats.seasons.single().entries.map { it.guestId to it.position.current } shouldContainExactly
                     listOf("kari" to 1, "ola" to 2)
@@ -190,7 +190,7 @@ class SkiRideStatsQueryServiceTest :
 
                 listOf(season.seasonId, season.name, season.type) shouldContainExactly
                     listOf(31, "2026/2027", "Winter")
-                season.entries.single().dropheight.current shouldBe 1100
+                season.entries.single().dropHeight.current shouldBe 1100
             }
 
             should("use the season id as the name and no type when the season is not known") {
@@ -200,7 +200,7 @@ class SkiRideStatsQueryServiceTest :
 
                 season.name shouldBe "31"
                 season.type shouldBe null
-                season.entries.single().dropheight.current shouldBe 600
+                season.entries.single().dropHeight.current shouldBe 600
             }
         }
 
@@ -219,8 +219,8 @@ class SkiRideStatsQueryServiceTest :
                 val entry = listed("2026-12-03", "2026-12-04").weeks.single().entries.single()
 
                 entry.skiDays shouldBe 3
-                entry.avgDropheightPerSkiDay shouldBe 2500
-                entry.maxDropheightInDay shouldBe SkiRideBestDay(LocalDate(2026, 12, 3), 4000)
+                entry.avgDropHeightPerSkiDay shouldBe 2500
+                entry.maxDropHeightInDay shouldBe SkiRideBestDay(LocalDate(2026, 12, 3), 4000)
             }
 
             should("compare the ski days with the week before, also when it is before the window") {
@@ -297,8 +297,8 @@ class SkiRideStatsQueryServiceTest :
                 val entry = listed("2026-12-03", "2026-12-04").weeks.single().entries.single()
 
                 entry.skiDays shouldBe 0
-                entry.avgDropheightPerSkiDay.shouldBeNull()
-                entry.maxDropheightInDay.shouldBeNull()
+                entry.avgDropHeightPerSkiDay.shouldBeNull()
+                entry.maxDropHeightInDay.shouldBeNull()
             }
         }
 
@@ -318,8 +318,8 @@ class SkiRideStatsQueryServiceTest :
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
                 entry.skiDays.current shouldBe 4
-                entry.avgDropheightPerSkiDay shouldBe 3250
-                entry.maxDropheightInDay shouldBe SkiRideBestDay(LocalDate(2026, 12, 6), 5000)
+                entry.avgDropHeightPerSkiDay shouldBe 3250
+                entry.maxDropHeightInDay shouldBe SkiRideBestDay(LocalDate(2026, 12, 6), 5000)
                 entry.avgSkiDaysPerMonth shouldBe 1.3
                 entry.monthMostSkiDays shouldBe
                     MonthlySkiDaysCount(monthNumber = 12, monthName = "December", skiDays = 2)
@@ -351,11 +351,11 @@ class SkiRideStatsQueryServiceTest :
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
                 entry.skiDays shouldBe SkiDaysSeasonStat(current = 1, previous = 0, diff = 1)
-                entry.dropheight shouldBe DropHeightSeasonStat(current = 10, previous = 0, diff = 10)
+                entry.dropHeight shouldBe DropHeightSeasonStat(current = 10, previous = 0, diff = 10)
                 entry.position shouldBe PositionSeasonStat(current = 1, previous = null, diff = null)
             }
 
-            should("compare the dropheight and the position with the previous winter season") {
+            should("compare the drop height and the position with the previous winter season") {
                 dayRepository.upsertDay(
                     listOf(
                         stat("ola", "2025-02-01", 30, seasonId = 29),
@@ -368,11 +368,11 @@ class SkiRideStatsQueryServiceTest :
 
                 val entries = listed("2026-12-01", "2026-12-15").seasons.single().entries.associateBy { it.guestId }
 
-                entries.getValue("kari").dropheight shouldBe
+                entries.getValue("kari").dropHeight shouldBe
                     DropHeightSeasonStat(current = 40, previous = 20, diff = 20)
                 entries.getValue("kari").position shouldBe
                     PositionSeasonStat(current = 1, previous = 2, diff = -1)
-                entries.getValue("ola").dropheight shouldBe
+                entries.getValue("ola").dropHeight shouldBe
                     DropHeightSeasonStat(current = 10, previous = 30, diff = -20)
                 entries.getValue("ola").position shouldBe PositionSeasonStat(current = 2, previous = 1, diff = 1)
             }
@@ -420,7 +420,7 @@ class SkiRideStatsQueryServiceTest :
                 val entry = listed("2026-12-01", "2026-12-15").seasons.single().entries.single()
 
                 entry.skiDays.current shouldBe 0
-                entry.avgDropheightPerSkiDay.shouldBeNull()
+                entry.avgDropHeightPerSkiDay.shouldBeNull()
                 entry.avgSkiDaysPerMonth.shouldBeNull()
                 entry.monthMostSkiDays.shouldBeNull()
                 entry.monthFewestSkiDays.shouldBeNull()

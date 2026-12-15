@@ -119,10 +119,10 @@ class SkiRideStatsRoutesTest :
                 day.keys shouldBe setOf("date", "entries")
                 day["date"]?.jsonPrimitive?.content shouldBe "2026-12-05"
                 val entry = day.getValue("entries").jsonArray.single().jsonObject
-                entry.keys shouldBe setOf("guestId", "firstName", "lastName", "dropheight", "position")
+                entry.keys shouldBe setOf("guestId", "firstName", "lastName", "dropHeight", "position")
                 entry["guestId"]?.jsonPrimitive?.content shouldBe "ola"
                 entry["firstName"]?.jsonPrimitive?.content shouldBe "Ola"
-                entry["dropheight"]?.jsonPrimitive?.int shouldBe 3682
+                entry["dropHeight"]?.jsonPrimitive?.int shouldBe 3682
                 entry["position"]?.jsonPrimitive?.int shouldBe 1
                 body.getValue("weeks").jsonArray.single().jsonObject.keys shouldBe
                     setOf("weekYear", "weekNumber", "entries")

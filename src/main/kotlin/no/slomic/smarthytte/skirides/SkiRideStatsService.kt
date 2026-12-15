@@ -70,7 +70,7 @@ private suspend fun IssueReporter.reportFetch(code: IssueCode, reason: String?, 
 }
 
 /**
- * Fetches the dropheight per day of the family from the ski resort app API and stores it. Only orchestration: the
+ * Fetches the drop height per day of the family from the ski resort app API and stores it. Only orchestration: the
  * rules (family filter, final day, winter window, checkpoint) are in `SkiRideDayMapping.kt`,
  * `SkiRideFinalDays.kt`, `CheckpointProgress.kt` and `SkiRideStatsConfig.kt`.
  *

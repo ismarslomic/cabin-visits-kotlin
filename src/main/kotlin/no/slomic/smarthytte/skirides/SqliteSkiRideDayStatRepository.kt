@@ -47,7 +47,7 @@ class SqliteSkiRideDayStatRepository : SkiRideDayStatRepository {
             markCreated(actor)
             guest = EntityID(stat.guestId, GuestTable)
             date = stat.date
-            dropheight = stat.dropheight
+            dropHeight = stat.dropHeight
             seasonId = stat.seasonId
             sourceUpdatedTime = stat.sourceUpdatedTime.truncatedToMillis()
         }
@@ -57,7 +57,7 @@ class SqliteSkiRideDayStatRepository : SkiRideDayStatRepository {
     /** The row is only written when a value has changed, so an unchanged day keeps its version. */
     private fun update(stored: SkiRideDayStatEntity, stat: SkiRideDayStat, actor: String): PersistenceResult {
         with(stored) {
-            dropheight = stat.dropheight
+            dropHeight = stat.dropHeight
             seasonId = stat.seasonId
             // The stored time is cut to milliseconds, so the new one is cut before the comparison
             sourceUpdatedTime = stat.sourceUpdatedTime.truncatedToMillis()
@@ -75,7 +75,7 @@ class SqliteSkiRideDayStatRepository : SkiRideDayStatRepository {
     private fun SkiRideDayStatEntity.toStat() = SkiRideDayStat(
         guestId = guest.value,
         date = date,
-        dropheight = dropheight,
+        dropHeight = dropHeight,
         seasonId = seasonId,
         sourceUpdatedTime = sourceUpdatedTime,
     )

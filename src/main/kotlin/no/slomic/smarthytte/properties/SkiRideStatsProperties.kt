@@ -5,7 +5,7 @@ import com.sksamuel.hoplite.Masked
 data class SkiRideStatsPropertiesHolder(val skiRideStats: SkiRideStatsProperties)
 
 /**
- * The ski resort app API (dropheight per day of the family). Hosts, paths and the secrets are configuration and have
+ * The ski resort app API (drop height per day of the family). Hosts, paths and the secrets are configuration and have
  * no default value that points to a real service, so the application starts without them and the sync is off.
  */
 data class SkiRideStatsProperties(

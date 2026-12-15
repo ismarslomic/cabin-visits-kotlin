@@ -20,7 +20,7 @@ import no.slomic.smarthytte.guests.AppRole
 
 private const val SKI_RIDE_STATS_PATH = "/api/stats/ski-rides"
 
-/** The dropheight of the family. The smart mirror calls it with the API key, so services are allowed. */
+/** The drop height of the family. The smart mirror calls it with the API key, so services are allowed. */
 fun Application.configureSkiRideStatsRoutes(queryService: SkiRideStatsQueryService) {
     routing {
         authorized(AppRole.ADMIN, AppRole.FAMILY_USER, allowService = true) {
@@ -52,7 +52,7 @@ private suspend fun ApplicationCall.dateParameter(name: String): LocalDate? {
 private fun Route.describeSkiRideStats() = describe {
     operationId = "getSkiRideStats"
     tag("Ski rides")
-    summary = "Dropheight of the family per day, week and season"
+    summary = "Drop height of the family per day, week and season"
     parameters {
         query("from") {
             description = "First day of the window (inclusive), a resort date yyyy-MM-dd."
@@ -71,7 +71,7 @@ private fun Route.describeSkiRideStats() = describe {
     description = "Admin, family user and the service user (the smart mirror). The vertical drop in metres of the " +
         "family members that skied in the window, per day, with the total of every ISO week and every season that " +
         "has a day in the window (the totals count the whole week or season, also outside the window). Every day, " +
-        "week and season lists the members sorted by position among the family (highest dropheight first, equal " +
+        "week and season lists the members sorted by position among the family (highest drop height first, equal " +
         "values share a position). The data " +
         "comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member " +
         "who did not ski in the window is not listed. Errors are JSON with a code and a message."

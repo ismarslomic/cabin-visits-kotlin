@@ -29,7 +29,7 @@ as background coroutines that:
   window all steps run on every pass; outside it only the vehicle trips are fetched, and only when the last successful
   fetch is old, because the JLR Data Hub history may be a rolling window.
 - Continuously update the check-in/out status for all reservations based on the latest data.
-- Fetch the dropheight per day of the family (ski ride stats) every `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`, in the daytime, within the reservation
+- Fetch the drop height per day of the family (ski ride stats) every `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`, in the daytime, within the reservation
   window and the winter window (both reach 2 days past their end, one more than the other syncs for the reservation window), and keep its login alive once a day, all year. See
   [Ski ride stats service](#ski-ride-stats-service).
 
@@ -331,7 +331,7 @@ check-in/out logic until a re-resolve finds one.
 
 ## Ski ride stats service
 
-`SkiRideStatsService` reads the dropheight of the family from the ski resort app API and stores it per person per resort day in
+`SkiRideStatsService` reads the drop height of the family from the ski resort app API and stores it per person per resort day in
 `ski_ride_day_stat`. It has two parts, run by one loop in one coroutine (`launchSkiRideStatsSync`, every
 `SKI_RIDE_STATS_SYNC_FREQ_MINUTES`), so they never move the checkpoint at the same time:
 

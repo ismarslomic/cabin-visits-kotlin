@@ -1747,8 +1747,8 @@
         "tags": [
           "Ski rides"
         ],
-        "summary": "Dropheight of the family per day, week and season",
-        "description": "Admin, family user and the service user (the smart mirror). The vertical drop in metres of the family members that skied in the window, per day, with the total of every ISO week and every season that has a day in the window (the totals count the whole week or season, also outside the window). Every day, week and season lists the members sorted by position among the family (highest dropheight first, equal values share a position). The data comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member who did not ski in the window is not listed. Errors are JSON with a code and a message.",
+        "summary": "Drop height of the family per day, week and season",
+        "description": "Admin, family user and the service user (the smart mirror). The vertical drop in metres of the family members that skied in the window, per day, with the total of every ISO week and every season that has a day in the window (the totals count the whole week or season, also outside the window). Every day, week and season lists the members sorted by position among the family (highest drop height first, equal values share a position). The data comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member who did not ski in the window is not listed. Errors are JSON with a code and a message.",
         "parameters": [
           {
             "name": "from",
@@ -5385,7 +5385,7 @@
           "guestId",
           "firstName",
           "lastName",
-          "dropheight",
+          "dropHeight",
           "position"
         ],
         "properties": {
@@ -5404,14 +5404,14 @@
             "description": "Last name of the guest.",
             "example": "Nordmann"
           },
-          "dropheight": {
+          "dropHeight": {
             "type": "integer",
             "description": "Vertical drop in metres of the guest in the period (a day, a week or a season).",
             "example": 3682
           },
           "position": {
             "type": "integer",
-            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "description": "Position of the guest among the family members that skied in the same period, by drop height, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
             "example": 1
           }
         }
@@ -5445,10 +5445,10 @@
           "null"
         ],
         "title": "SkiRideBestDay",
-        "description": "The ski day with the highest dropheight of a guest in a week or a season (the earliest of equal days). The property is null when the guest has no ski day.",
+        "description": "The ski day with the highest drop height of a guest in a week or a season (the earliest of equal days). The property is null when the guest has no ski day.",
         "required": [
           "date",
-          "dropheight"
+          "dropHeight"
         ],
         "properties": {
           "date": {
@@ -5457,7 +5457,7 @@
             "example": "2026-12-05",
             "format": "date"
           },
-          "dropheight": {
+          "dropHeight": {
             "type": "integer",
             "description": "Vertical drop in metres on that day.",
             "example": 9500
@@ -5471,7 +5471,7 @@
           "guestId",
           "firstName",
           "lastName",
-          "dropheight",
+          "dropHeight",
           "position",
           "skiDays",
           "comparedToPreviousWeek"
@@ -5492,19 +5492,19 @@
             "description": "Last name of the guest.",
             "example": "Nordmann"
           },
-          "dropheight": {
+          "dropHeight": {
             "type": "integer",
             "description": "Vertical drop in metres of the guest in the whole week.",
             "example": 21500
           },
           "position": {
             "type": "integer",
-            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "description": "Position of the guest among the family members that skied in the same period, by drop height, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
             "example": 1
           },
           "skiDays": {
             "type": "integer",
-            "description": "Number of days in the week on which the guest skied (a dropheight above zero).",
+            "description": "Number of days in the week on which the guest skied (a drop height above zero).",
             "example": 3
           },
           "comparedToPreviousWeek": {
@@ -5512,15 +5512,15 @@
             "description": "Ski days of this week minus the ski days of the guest in the week before. Positive means more ski days than the week before. A week before without a stored day counts as zero.",
             "example": 1
           },
-          "avgDropheightPerSkiDay": {
+          "avgDropHeightPerSkiDay": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Average dropheight in metres of a ski day in the week, rounded to whole metres. Null if the guest has no ski day.",
+            "description": "Average drop height in metres of a ski day in the week, rounded to whole metres. Null if the guest has no ski day.",
             "example": 7167
           },
-          "maxDropheightInDay": {
+          "maxDropHeightInDay": {
             "$ref": "#/components/schemas/SkiRideBestDay"
           }
         }
@@ -5590,7 +5590,7 @@
         "properties": {
           "current": {
             "type": "integer",
-            "description": "Position of the guest among the family members that skied in the same period, by dropheight, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
+            "description": "Position of the guest among the family members that skied in the same period, by drop height, highest first, starting at 1. Equal values share a position and the next one is skipped (1, 1, 3). It is computed from the stored days, not the position in the ski resort app, which also ranks friends.",
             "example": 1
           },
           "previous": {
@@ -5614,7 +5614,7 @@
       "SkiDaysSeasonStat": {
         "type": "object",
         "title": "SkiDaysSeasonStat",
-        "description": "The number of ski days (a dropheight above zero) of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more ski days than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
+        "description": "The number of ski days (a drop height above zero) of a guest in a season compared with the previous winter season (the season number minus 2). Higher is better: diff is current minus previous, so a positive diff means more ski days than the previous season. A guest who did not ski in the previous season, or a previous season that is not stored, counts as zero.",
         "required": [
           "current",
           "previous",
@@ -5675,7 +5675,7 @@
           "guestId",
           "firstName",
           "lastName",
-          "dropheight",
+          "dropHeight",
           "position",
           "skiDays"
         ],
@@ -5695,7 +5695,7 @@
             "description": "Last name of the guest.",
             "example": "Nordmann"
           },
-          "dropheight": {
+          "dropHeight": {
             "$ref": "#/components/schemas/DropHeightSeasonStat"
           },
           "position": {
@@ -5704,15 +5704,15 @@
           "skiDays": {
             "$ref": "#/components/schemas/SkiDaysSeasonStat"
           },
-          "avgDropheightPerSkiDay": {
+          "avgDropHeightPerSkiDay": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Average dropheight in metres of a ski day in the season, rounded to whole metres. Null if the guest has no ski day.",
+            "description": "Average drop height in metres of a ski day in the season, rounded to whole metres. Null if the guest has no ski day.",
             "example": 8958
           },
-          "maxDropheightInDay": {
+          "maxDropHeightInDay": {
             "$ref": "#/components/schemas/SkiRideBestDay"
           },
           "avgSkiDaysPerMonth": {

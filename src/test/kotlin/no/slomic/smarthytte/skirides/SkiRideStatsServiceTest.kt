@@ -69,7 +69,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchSkiRideStats()
 
                 f.server.dayCalls shouldContainExactly listOf("2026-12-13")
-                f.storedRows().map { it.guestId to it.dropheight } shouldContainExactly listOf("ola" to 3682)
+                f.storedRows().map { it.guestId to it.dropHeight } shouldContainExactly listOf("ola" to 3682)
                 f.checkpoints.checkpointForSkiRideStats().shouldBeNull()
             }
 
@@ -86,7 +86,7 @@ class SkiRideStatsServiceTest :
                 f.server.dayCalls shouldContainExactly listOf("2026-12-11", "2026-12-12", "2026-12-13")
                 f.pauses shouldContainExactly listOf(500.milliseconds, 500.milliseconds)
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-11")
-                f.storedRows().map { Triple(it.guestId, it.date, it.dropheight) } shouldContainExactly listOf(
+                f.storedRows().map { Triple(it.guestId, it.date, it.dropHeight) } shouldContainExactly listOf(
                     Triple("kari", date("2026-12-12"), 2500),
                     Triple("ola", date("2026-12-12"), 3682),
                     Triple("ola", date("2026-12-13"), 3682),
@@ -123,7 +123,7 @@ class SkiRideStatsServiceTest :
                 }
                 versions[("ola" to date("2026-12-12"))] shouldBe 2
                 versions[("kari" to date("2026-12-12"))] shouldBe 1
-                f.storedRows().first { it.guestId == "ola" && it.date == date("2026-12-12") }.dropheight shouldBe 4000
+                f.storedRows().first { it.guestId == "ola" && it.date == date("2026-12-12") }.dropHeight shouldBe 4000
             }
 
             should("make the days outside the winter window final without a call and a row") {

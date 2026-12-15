@@ -82,7 +82,7 @@ bootstrap-admin:
   birth-year: ${BOOTSTRAP_ADMIN_BIRTH_YEAR:-}
   gender: ${BOOTSTRAP_ADMIN_GENDER:-}
 
-# The ski resort app API (dropheight per day of the family). Hosts, paths and secrets have no value here on purpose, the
+# The ski resort app API (drop height per day of the family). Hosts, paths and secrets have no value here on purpose, the
 # sync is off until SKI_RIDE_STATS_SYNC_ENABLED is true.
 ski-ride-stats:
   sync:
