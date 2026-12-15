@@ -72,9 +72,11 @@ private fun Route.describeSkiRideStats() = describe {
         "family members that skied in the window, per day, with the total of every ISO week and every season that " +
         "has a day in the window (the totals count the whole week or season, also outside the window). Every day, " +
         "week and season lists the members sorted by position among the family (highest drop height first, equal " +
-        "values share a position). The data " +
-        "comes from the ski resort app and is stored per resort date, with no time zone conversion. A family member " +
-        "who did not ski in the window is not listed. Errors are JSON with a code and a message."
+        "values share a position). Every season entry also compares dropHeight, skiDays and position with the " +
+        "previous winter season (the season number minus 2) as current, previous and diff (current minus " +
+        "previous). The data comes from the ski resort app and is stored per resort date, with no time zone " +
+        "conversion. A family member who did not ski in the window is not listed. Errors are JSON with a code and " +
+        "a message."
     responses {
         HttpStatusCode.OK {
             description =
