@@ -40,6 +40,14 @@ private class FakeNotificationRepository : NotificationRepository {
         recorded += Recorded(code, key, message, causeType, recipientIds, actor)
     }
 
+    override suspend fun publish(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        recipientIds: List<String>,
+        actor: String,
+    ): Boolean = error("not used")
+
     override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean {
         failure?.let { throw it }
         resolveCalls += code to key
@@ -74,7 +82,8 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int =
         error("not used")
 
-    override suspend fun deleteResolvedBefore(cutoff: Instant): Int = error("not used")
+    override suspend fun deleteExpired(technicalResolvedBefore: Instant, functionalCreatedBefore: Instant): Int =
+        error("not used")
 }
 
 class PersistingTechnicalNotifierTest :
@@ -128,6 +137,15 @@ class PersistingTechnicalNotifierTest :
                 repository.recorded.single().recipientIds shouldBe listOf("admin.c")
             }
 
+            should("reject a functional code, without logging or storing it") {
+                shouldThrow<IllegalArgumentException> {
+                    reporter.report(NotificationCode.SKI_RIDE_STATS_NEW, key = "k", message = "m")
+                }
+
+                logging.reports.size shouldBe 0
+                repository.recorded.size shouldBe 0
+            }
+
             should("not throw when looking up the admins fails, and still have logged the problem") {
                 coEvery { guests.guestIdsWithRole(AppRole.ADMIN) } throws IllegalStateException("database is locked")
 
@@ -160,6 +178,15 @@ class PersistingTechnicalNotifierTest :
 
                 logging.resolved shouldContainExactly listOf(NotificationCode.PLACE_MISSING to "PLACE_MISSING:1")
                 repository.resolveCalls shouldContainExactly listOf(NotificationCode.PLACE_MISSING to "PLACE_MISSING:1")
+            }
+
+            should("reject a functional code, without logging or resolving it") {
+                shouldThrow<IllegalArgumentException> {
+                    reporter.resolve(NotificationCode.SKI_RIDE_STATS_NEW, key = "k")
+                }
+
+                logging.resolved.size shouldBe 0
+                repository.resolveCalls.size shouldBe 0
             }
 
             should("not fail when there is no open notification") {

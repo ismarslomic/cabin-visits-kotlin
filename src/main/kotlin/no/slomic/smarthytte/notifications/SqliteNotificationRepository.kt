@@ -14,6 +14,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -45,6 +46,20 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
                 else -> reopen(existing, message, causeType, actor, now)
             }
         }
+    }
+
+    override suspend fun publish(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        recipientIds: List<String>,
+        actor: String,
+    ): Boolean = suspendTransaction {
+        val create = recipientIds.isNotEmpty() && NotificationTable.selectAll().where(matches(code, key)).count() == 0L
+        if (create) {
+            insertNew(code, key, message, causeType = null, recipientIds, actor, clock.now().truncatedToMillis())
+        }
+        create
     }
 
     override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean = suspendTransaction {
@@ -164,21 +179,29 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
         }
 
     // The recipients are deleted here as well as by the cascade of the foreign key, so this does not depend on it
-    override suspend fun deleteResolvedBefore(cutoff: Instant): Int = suspendTransaction {
-        val limit = cutoff.truncatedToMillis()
-        val expiredIds = NotificationTable.select(NotificationTable.id)
-            .where(
-                (NotificationTable.category eq NotificationCategory.TECHNICAL) and
-                    (NotificationTable.status eq NotificationStatus.RESOLVED) and
-                    (NotificationTable.resolvedTime less limit),
-            )
-            .map { it[NotificationTable.id] }
+    override suspend fun deleteExpired(technicalResolvedBefore: Instant, functionalCreatedBefore: Instant): Int =
+        suspendTransaction {
+            val technicalLimit = technicalResolvedBefore.truncatedToMillis()
+            val functionalLimit = functionalCreatedBefore.truncatedToMillis()
+            val expiredIds = NotificationTable.select(NotificationTable.id)
+                .where(
+                    (
+                        (NotificationTable.category eq NotificationCategory.TECHNICAL) and
+                            (NotificationTable.status eq NotificationStatus.RESOLVED) and
+                            (NotificationTable.resolvedTime less technicalLimit)
+                        ) or
+                        (
+                            (NotificationTable.category eq NotificationCategory.FUNCTIONAL) and
+                                (NotificationTable.firstOccurredTime less functionalLimit)
+                            ),
+                )
+                .map { it[NotificationTable.id] }
 
-        expiredIds.chunked(DELETE_CHUNK_SIZE).sumOf { ids ->
-            NotificationRecipientTable.deleteWhere { notificationId inList ids }
-            NotificationTable.deleteWhere { NotificationTable.id inList ids }
+            expiredIds.chunked(DELETE_CHUNK_SIZE).sumOf { ids ->
+                NotificationRecipientTable.deleteWhere { notificationId inList ids }
+                NotificationTable.deleteWhere { NotificationTable.id inList ids }
+            }
         }
-    }
 }
 
 private fun recipientJoin() = NotificationRecipientTable.join(

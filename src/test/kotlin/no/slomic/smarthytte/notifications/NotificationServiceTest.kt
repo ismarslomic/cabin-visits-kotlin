@@ -80,6 +80,14 @@ private class InboxFakeNotificationRepository(
         actor: String,
     ) = error("not used")
 
+    override suspend fun publish(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        recipientIds: List<String>,
+        actor: String,
+    ): Boolean = error("not used")
+
     override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean = error("not used")
 
     override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification = error("not used")
@@ -87,7 +95,8 @@ private class InboxFakeNotificationRepository(
     override suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int =
         error("not used")
 
-    override suspend fun deleteResolvedBefore(cutoff: Instant): Int = error("not used")
+    override suspend fun deleteExpired(technicalResolvedBefore: Instant, functionalCreatedBefore: Instant): Int =
+        error("not used")
 }
 
 class NotificationServiceTest :

@@ -5297,7 +5297,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable code of the notification, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
+            "description": "Stable code of the notification, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED, SKI_RIDE_STATS_SEASONS_FAILED or, for a FUNCTIONAL notification, SKI_RIDE_STATS_NEW. Clients map it to their own texts.",
             "example": "PLACE_MISSING",
             "enum": [
               "JLR_APPROVAL_REQUIRED",
@@ -5315,7 +5315,8 @@
               "SKI_RIDE_STATS_AUTH_FAILED",
               "SKI_RIDE_STATS_REQUEST_FAILED",
               "SKI_RIDE_STATS_FETCH_FAILED",
-              "SKI_RIDE_STATS_SEASONS_FAILED"
+              "SKI_RIDE_STATS_SEASONS_FAILED",
+              "SKI_RIDE_STATS_NEW"
             ]
           },
           "key": {
@@ -5325,9 +5326,10 @@
           },
           "severity": {
             "type": "string",
-            "description": "The severity of the code: WARN or ERROR.",
+            "description": "The severity of the code: INFO (a functional message), WARN or ERROR.",
             "example": "WARN",
             "enum": [
+              "INFO",
               "WARN",
               "ERROR"
             ]

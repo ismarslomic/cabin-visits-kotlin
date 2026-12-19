@@ -8,7 +8,8 @@ package no.slomic.smarthytte.notifications
  * - A repeat of an open problem updates the row and does not notify again. Call [resolve] where the problem is known
  *   to be gone, or the row stays OPEN for ever. A problem that comes back after a resolve is unread again.
  * - The recipients are fixed when the notification is created: an admin added later does not see the older ones.
- * - Neither function throws on a storage error, so a producer must not depend on the write succeeding.
+ * - Neither function throws on a storage error, so a producer must not depend on the write succeeding. They do throw
+ *   an [IllegalArgumentException] for a code that is not technical: that is a programming error, not a runtime one.
  * - Only the class name of the cause is stored, never its message.
  *
  * @see NotificationCode

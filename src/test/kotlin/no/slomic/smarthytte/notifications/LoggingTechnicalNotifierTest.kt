@@ -31,7 +31,11 @@ class LoggingTechnicalNotifierTest :
                 should("log $code at the severity of the code") {
                     val events = withCapturedLog { it.report(code, key = "k", message = "m") }
 
-                    val expected = if (code.severity == NotificationSeverity.WARN) Level.WARN else Level.ERROR
+                    val expected = when (code.severity) {
+                        NotificationSeverity.INFO -> Level.INFO
+                        NotificationSeverity.WARN -> Level.WARN
+                        NotificationSeverity.ERROR -> Level.ERROR
+                    }
                     events.single().level shouldBe expected
                 }
             }

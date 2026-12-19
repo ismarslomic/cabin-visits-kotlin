@@ -21,6 +21,7 @@ class PersistingTechnicalNotifier(
     private val logger: Logger = defaultLogger,
 ) : TechnicalNotifier {
     override suspend fun report(code: NotificationCode, key: String, message: String, cause: Throwable?) {
+        requireTechnical(code)
         logging.report(code = code, key = key, message = message, cause = cause)
         runCatchingLogged(label = "Store notification ${code.name} key=$key", logger = logger) {
             repository.record(
@@ -35,6 +36,7 @@ class PersistingTechnicalNotifier(
     }
 
     override suspend fun resolve(code: NotificationCode, key: String) {
+        requireTechnical(code)
         logging.resolve(code = code, key = key)
         runCatchingLogged(label = "Resolve notification ${code.name} key=$key", logger = logger) {
             val wasOpen = repository.resolve(code = code, key = key, actor = SYSTEM_ACTOR)
@@ -42,3 +44,6 @@ class PersistingTechnicalNotifier(
         }
     }
 }
+
+private fun requireTechnical(code: NotificationCode) =
+    require(code.category == NotificationCategory.TECHNICAL) { "${code.name} is not a technical code" }

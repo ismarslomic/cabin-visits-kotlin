@@ -30,6 +30,20 @@ interface NotificationRepository {
         actor: String,
     )
 
+    /**
+     * Stores a functional notification for the guests in [recipientIds], as OPEN with count 1 and no cause. Does
+     * nothing when a notification of [code] and [key] exists, whoever the recipients were, so a repeated publish does
+     * not notify twice. Does nothing either when [recipientIds] is empty: a notification nobody can see would only
+     * block the key. Returns whether a notification was created.
+     */
+    suspend fun publish(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        recipientIds: List<String>,
+        actor: String,
+    ): Boolean
+
     /** Resolves the OPEN notification of [code] and [key]. Returns false when there is none, the normal case. */
     suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean
 
@@ -73,8 +87,9 @@ interface NotificationRepository {
     suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int
 
     /**
-     * Deletes the RESOLVED technical notifications whose resolve time is before [cutoff], with their recipient rows.
-     * A read does not extend it. An OPEN notification is never deleted. Returns how many.
+     * Deletes, with their recipient rows, the RESOLVED technical notifications resolved before
+     * [technicalResolvedBefore] (a read does not extend it) and the functional ones first created before
+     * [functionalCreatedBefore]. An OPEN technical notification is never deleted. Returns how many.
      */
-    suspend fun deleteResolvedBefore(cutoff: Instant): Int
+    suspend fun deleteExpired(technicalResolvedBefore: Instant, functionalCreatedBefore: Instant): Int
 }

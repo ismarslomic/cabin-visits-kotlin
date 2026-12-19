@@ -12,6 +12,9 @@ class GuestQueryService(private val guestRepository: GuestRepository) {
     suspend fun guestIdsWithRole(role: AppRole): List<String> =
         guestRepository.allGuests().filter { it.role == role }.map { it.id }
 
+    /** The ids of the guests that are family. */
+    suspend fun familyGuestIds(): List<String> = guestRepository.allGuests().filter { it.isFamily }.map { it.id }
+
     /** The guests with the [email], ignoring case and surrounding whitespace. */
     suspend fun guestsByEmail(email: String): List<Guest> = guestRepository.guestsByEmail(email)
 }

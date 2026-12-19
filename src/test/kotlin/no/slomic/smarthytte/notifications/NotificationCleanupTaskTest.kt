@@ -26,7 +26,7 @@ private class CountingNotificationRepository : NotificationRepository {
         return 0
     }
 
-    override suspend fun deleteResolvedBefore(cutoff: Instant): Int = 0
+    override suspend fun deleteExpired(technicalResolvedBefore: Instant, functionalCreatedBefore: Instant): Int = 0
 
     override suspend fun record(
         code: NotificationCode,
@@ -36,6 +36,14 @@ private class CountingNotificationRepository : NotificationRepository {
         recipientIds: List<String>,
         actor: String,
     ) = error("not used")
+
+    override suspend fun publish(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        recipientIds: List<String>,
+        actor: String,
+    ): Boolean = error("not used")
 
     override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean = error("not used")
 

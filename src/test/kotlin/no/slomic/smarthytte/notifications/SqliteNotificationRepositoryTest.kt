@@ -3,6 +3,7 @@ package no.slomic.smarthytte.notifications
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import no.slomic.smarthytte.auth.testGuest
 import no.slomic.smarthytte.guests.AppRole
@@ -22,10 +23,14 @@ import kotlin.time.Instant
 private val START = Instant.parse("2026-11-16T10:00:00Z")
 private const val ACTOR = "system"
 private val CODE = NotificationCode.PLACE_MISSING
+private val FUNCTIONAL = NotificationCode.SKI_RIDE_STATS_NEW
 private const val KEY = "PLACE_MISSING:1"
 private const val ADMIN_A = "admin.a"
 private const val ADMIN_B = "admin.b"
 private const val FAMILY = "family.f"
+
+// A functional cutoff that matches nothing
+private val NEVER = Instant.parse("2000-01-01T00:00:00Z")
 
 class SqliteNotificationRepositoryTest :
     StringSpec({
@@ -428,7 +433,7 @@ class SqliteNotificationRepositoryTest :
             repository.resolveOpenBefore(CODE, START + 1.milliseconds, ACTOR) shouldBe 1
         }
 
-        "delete resolved before: delete a technical notification 30 days after it was resolved, read or not" {
+        "delete expired: delete a technical notification 30 days after it was resolved, read or not" {
             record(key = "open")
             record(key = "resolved")
             record(key = "read later")
@@ -439,28 +444,28 @@ class SqliteNotificationRepositoryTest :
             val cutoff = START + 30.days
 
             // Both were resolved at START: the later read does not extend the retention
-            repository.deleteResolvedBefore(START) shouldBe 0
-            repository.deleteResolvedBefore(cutoff) shouldBe 2
+            repository.deleteExpired(START, NEVER) shouldBe 0
+            repository.deleteExpired(cutoff, NEVER) shouldBe 2
 
             find("open")?.status shouldBe NotificationStatus.OPEN
             find("resolved").shouldBeNull()
             find("read later").shouldBeNull()
         }
 
-        "delete resolved before: a notification resolved exactly at the time is kept" {
+        "delete expired: a notification resolved exactly at the time is kept" {
             record()
             repository.resolve(CODE, KEY, ACTOR)
 
-            repository.deleteResolvedBefore(START) shouldBe 0
-            repository.deleteResolvedBefore(START + 1.milliseconds) shouldBe 1
+            repository.deleteExpired(START, NEVER) shouldBe 0
+            repository.deleteExpired(START + 1.milliseconds, NEVER) shouldBe 1
         }
 
-        "delete resolved before: delete the recipient rows with the notification, and only those" {
+        "delete expired: delete the recipient rows with the notification, and only those" {
             record(key = "gone")
             record(key = "kept")
             repository.resolve(CODE, "gone", ACTOR)
 
-            repository.deleteResolvedBefore(START + 1.days) shouldBe 1
+            repository.deleteExpired(START + 1.days, NEVER) shouldBe 1
 
             // The repository deletes the recipient rows itself, it does not rely on the cascade of the foreign key
             recipientRows() shouldBe 2
@@ -470,13 +475,118 @@ class SqliteNotificationRepositoryTest :
             } shouldBe setOf(idOf("kept"))
         }
 
-        "delete resolved before: delete more notifications than one chunk" {
+        "delete expired: delete more notifications than one chunk" {
             repeat(600) { record(key = "k$it", recipients = listOf(ADMIN_A)) }
             repeat(600) { repository.resolve(CODE, "k$it", ACTOR) }
 
-            repository.deleteResolvedBefore(START + 1.days) shouldBe 600
+            repository.deleteExpired(START + 1.days, NEVER) shouldBe 600
 
             recipientRows() shouldBe 0
             transaction { NotificationTable.selectAll().count() } shouldBe 0
+        }
+
+        "publish: insert an open functional notification with count 1, no cause and one unread row per recipient" {
+            repository.publish(
+                FUNCTIONAL,
+                "SKI_RIDE_STATS_NEW:2026-12-19",
+                "Nye skitall",
+                listOf(FAMILY, ADMIN_A),
+                ACTOR,
+            ) shouldBe
+                true
+
+            val notification = checkNotNull(repository.findByCodeAndKey(FUNCTIONAL, "SKI_RIDE_STATS_NEW:2026-12-19"))
+            notification.category shouldBe NotificationCategory.FUNCTIONAL
+            notification.status shouldBe NotificationStatus.OPEN
+            notification.message shouldBe "Nye skitall"
+            notification.causeType.shouldBeNull()
+            notification.occurrenceCount shouldBe 1
+            notification.severity shouldBe NotificationSeverity.INFO
+            repository.findForRecipient(FAMILY, notification.id)?.readTime.shouldBeNull()
+            repository.findForRecipient(ADMIN_A, notification.id)?.version shouldBe 1
+            repository.findForRecipient(ADMIN_B, notification.id).shouldBeNull()
+            recipientRows() shouldBe 2
+        }
+
+        "publish: do nothing when the code and key exist, whoever the recipients are" {
+            repository.publish(FUNCTIONAL, "k", "første", listOf(FAMILY), ACTOR) shouldBe true
+            repository.setRead(FAMILY, checkNotNull(repository.findByCodeAndKey(FUNCTIONAL, "k")).id, 1, true, FAMILY)
+            clock.current = START + 1.hours
+
+            repository.publish(FUNCTIONAL, "k", "andre", listOf(FAMILY, ADMIN_A), ACTOR) shouldBe false
+
+            val notification = checkNotNull(repository.findByCodeAndKey(FUNCTIONAL, "k"))
+            notification.message shouldBe "første"
+            notification.occurrenceCount shouldBe 1
+            notification.lastOccurredTime shouldBe START
+            repository.findForRecipient(ADMIN_A, notification.id).shouldBeNull()
+            // The read state of the first recipient is kept
+            repository.findForRecipient(FAMILY, notification.id)?.readTime shouldBe START
+            recipientRows() shouldBe 1
+        }
+
+        "publish: create nothing when there are no recipients, so a later publish with recipients still works" {
+            repository.publish(FUNCTIONAL, "k", "m", emptyList(), ACTOR) shouldBe false
+
+            repository.findByCodeAndKey(FUNCTIONAL, "k").shouldBeNull()
+            repository.publish(FUNCTIONAL, "k", "m", listOf(FAMILY), ACTOR) shouldBe true
+        }
+
+        "publish: a new key of the same code is a new notification" {
+            repository.publish(FUNCTIONAL, "SKI_RIDE_STATS_NEW:a", "a", listOf(FAMILY), ACTOR) shouldBe true
+            repository.publish(FUNCTIONAL, "SKI_RIDE_STATS_NEW:b", "b", listOf(FAMILY), ACTOR) shouldBe true
+
+            list(FAMILY, category = NotificationCategory.FUNCTIONAL).size shouldBe 2
+        }
+
+        "unread count and list: a functional notification counts and is listed for its recipients only" {
+            repository.publish(FUNCTIONAL, "k", "m", listOf(FAMILY), ACTOR)
+            record()
+
+            repository.unreadCount(FAMILY) shouldBe 1
+            repository.unreadCount(ADMIN_A) shouldBe 1
+            list(FAMILY).map { it.notification.category } shouldBe listOf(NotificationCategory.FUNCTIONAL)
+            list(ADMIN_A, category = NotificationCategory.FUNCTIONAL) shouldBe emptyList()
+        }
+
+        "delete expired: delete a functional notification 30 days after it was created, read or not" {
+            repository.publish(FUNCTIONAL, "unread", "m", listOf(FAMILY), ACTOR)
+            repository.publish(FUNCTIONAL, "read", "m", listOf(FAMILY), ACTOR)
+            repository.setRead(
+                FAMILY,
+                checkNotNull(repository.findByCodeAndKey(FUNCTIONAL, "read")).id,
+                1,
+                true,
+                FAMILY,
+            )
+            clock.current = START + 1.days
+            repository.publish(FUNCTIONAL, "newer", "m", listOf(FAMILY), ACTOR)
+
+            repository.deleteExpired(NEVER, START) shouldBe 0
+            repository.deleteExpired(NEVER, START + 1.milliseconds) shouldBe 2
+
+            repository.findByCodeAndKey(FUNCTIONAL, "unread").shouldBeNull()
+            repository.findByCodeAndKey(FUNCTIONAL, "read").shouldBeNull()
+            repository.findByCodeAndKey(FUNCTIONAL, "newer")?.status shouldBe NotificationStatus.OPEN
+            recipientRows() shouldBe 1
+        }
+
+        "delete expired: the two cutoffs are independent, one category never uses the cutoff of the other" {
+            record(key = "technical open")
+            record(key = "technical resolved")
+            repository.resolve(CODE, "technical resolved", ACTOR)
+            repository.publish(FUNCTIONAL, "functional", "m", listOf(FAMILY), ACTOR)
+            val later = START + 1.days
+
+            // Only the technical cutoff is late enough: the functional row stays, and an open technical row stays
+            repository.deleteExpired(later, NEVER) shouldBe 1
+            repository.findByCodeAndKey(FUNCTIONAL, "functional").shouldNotBeNull()
+            find("technical open").shouldNotBeNull()
+
+            // Only the functional cutoff is late enough: the functional row goes, the open technical row stays
+            repository.deleteExpired(NEVER, later) shouldBe 1
+            repository.findByCodeAndKey(FUNCTIONAL, "functional").shouldBeNull()
+            find("technical open").shouldNotBeNull()
+            recipientRows() shouldBe 2
         }
     })

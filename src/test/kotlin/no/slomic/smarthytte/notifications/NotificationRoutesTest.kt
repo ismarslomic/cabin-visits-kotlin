@@ -166,6 +166,34 @@ class NotificationRoutesTest :
             }
         }
 
+        "list should return a functional notification to its recipients, with severity INFO, and the category filter" {
+            val family = givenUser("family", AppRole.FAMILY_USER)
+            val admin = givenUser("admin", AppRole.ADMIN)
+            notificationRepository.publish(
+                NotificationCode.SKI_RIDE_STATS_NEW,
+                "SKI_RIDE_STATS_NEW:2026-12-19",
+                "Nye skitall",
+                listOf("family"),
+                "system",
+            )
+
+            withApp {
+                val listed = get("/api/notifications", family).notifications()
+                listed.size shouldBe 1
+                val item = listed[0].jsonObject
+                item["category"]?.jsonPrimitive?.content shouldBe "FUNCTIONAL"
+                item["severity"]?.jsonPrimitive?.content shouldBe "INFO"
+                item["status"]?.jsonPrimitive?.content shouldBe "OPEN"
+                item["occurrenceCount"]?.jsonPrimitive?.int shouldBe 1
+                item["causeType"] shouldBe JsonNull
+                get("/api/notifications?category=FUNCTIONAL", family).notifications().size shouldBe 1
+                get("/api/notifications?category=TECHNICAL", family).notifications().size shouldBe 0
+                get("/api/notifications/unread-count", family).json()["count"]?.jsonPrimitive?.int shouldBe 1
+                // Not a recipient
+                get("/api/notifications", admin).notifications().size shouldBe 0
+            }
+        }
+
         "list should filter on read, status, category and limit" {
             val admin = givenUser("admin", AppRole.ADMIN)
             givenUser("admin2", AppRole.ADMIN)

@@ -164,6 +164,22 @@ class NotificationCleanupTest :
             find(code, "a")?.resolvedTime.shouldBeNull()
         }
 
+        "a functional notification is deleted 30 days after it was created, read or not" {
+            val code = NotificationCode.SKI_RIDE_STATS_NEW
+            repository.publish(code, "unread", "m", listOf(ADMIN), ACTOR)
+            repository.publish(code, "read", "m", listOf(ADMIN), ACTOR)
+            markRead(code, "read", START + 1.days)
+
+            clock.current = START + FUNCTIONAL_RETENTION - 1.seconds
+            cleanup.cleanOnce()
+            rows() shouldBe 2
+
+            clock.current = START + FUNCTIONAL_RETENTION + 1.seconds
+            cleanup.cleanOnce()
+            rows() shouldBe 0
+            transaction { NotificationRecipientTable.selectAll().count() } shouldBe 0
+        }
+
         "the cleanup does nothing when there is nothing to do" {
             cleanup.cleanOnce()
 

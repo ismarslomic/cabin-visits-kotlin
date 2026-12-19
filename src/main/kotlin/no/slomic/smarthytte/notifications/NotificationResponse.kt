@@ -23,8 +23,9 @@ data class NotificationResponse(
         "Stable code of the notification, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, " +
             "PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, " +
             "CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, " +
-            "SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or " +
-            "SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
+            "SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED, " +
+            "SKI_RIDE_STATS_SEASONS_FAILED or, for a FUNCTIONAL notification, SKI_RIDE_STATS_NEW. Clients map it " +
+            "to their own texts.",
     )
     @JsonSchema.Example("\"PLACE_MISSING\"")
     val code: NotificationCode,
@@ -34,7 +35,7 @@ data class NotificationResponse(
     )
     @JsonSchema.Example("\"PLACE_MISSING:1767225600000\"")
     val key: String,
-    @JsonSchema.Description("The severity of the code: WARN or ERROR.")
+    @JsonSchema.Description("The severity of the code: INFO (a functional message), WARN or ERROR.")
     @JsonSchema.Example("\"WARN\"")
     val severity: NotificationSeverity,
     @JsonSchema.Description(
