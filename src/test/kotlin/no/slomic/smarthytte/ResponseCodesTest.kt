@@ -106,9 +106,10 @@ class ResponseCodesTest :
                     "put" to "/api/guests/admin",
                     "get" to "/api/guests/admin/avatar",
                     "get" to "/api/stats",
-                    "get" to "/api/issues",
-                    "get" to "/api/issues/unread-count",
-                    "put" to "/api/issues/1",
+                    "get" to "/api/notifications",
+                    "get" to "/api/notifications/unread-count",
+                    "post" to "/api/notifications/mark-all-read",
+                    "put" to "/api/notifications/1",
                 ).forEach { (method, path) ->
                     withClue("$method $path") {
                         call(method, path, token).status shouldBe HttpStatusCode.ServiceUnavailable

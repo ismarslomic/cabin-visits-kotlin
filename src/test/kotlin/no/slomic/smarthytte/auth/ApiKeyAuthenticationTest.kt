@@ -46,8 +46,8 @@ private val userOnlyRoutes = listOf(
     "/api/stats/years/2020/months/1",
     "/api/stats/guests",
     "/api/guests",
-    "/api/issues",
-    "/api/issues/unread-count",
+    "/api/notifications",
+    "/api/notifications/unread-count",
 )
 
 class ApiKeyAuthenticationTest :
@@ -120,7 +120,10 @@ class ApiKeyAuthenticationTest :
                     contentType(ContentType.Application.Json)
                     setBody("""{"firstName":"X"}""")
                 }.status shouldBe HttpStatusCode.Forbidden
-                client.put("/api/issues/1") {
+                client.post("/api/notifications/mark-all-read") {
+                    header(API_KEY_HEADER, TEST_API_KEY)
+                }.status shouldBe HttpStatusCode.Forbidden
+                client.put("/api/notifications/1") {
                     header(API_KEY_HEADER, TEST_API_KEY)
                     contentType(ContentType.Application.Json)
                     setBody("""{"version":1,"read":true}""")

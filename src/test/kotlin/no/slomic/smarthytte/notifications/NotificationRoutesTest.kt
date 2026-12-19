@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -19,7 +20,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -75,14 +75,24 @@ class NotificationRoutesTest :
             return accessToken("$id@example.com")
         }
 
+        val admins = listOf("admin", "admin2")
+
         suspend fun report(
             code: NotificationCode,
             key: String,
-            message: String = "problem of $key",
+            message: String = "problem $key",
             cause: String? = null,
-        ) = notificationRepository.record(code, key, message, cause, "system")
+            recipients: List<String> = admins,
+        ) = notificationRepository.record(code, key, message, cause, recipients, "system")
+
+        suspend fun idOf(code: NotificationCode, key: String) =
+            checkNotNull(notificationRepository.findByCodeAndKey(code, key)).id
 
         suspend fun ApplicationTestBuilder.get(path: String, token: String?): HttpResponse = client.get(path) {
+            token?.let { header(ACCESS_JWT_HEADER, it) }
+        }
+
+        suspend fun ApplicationTestBuilder.post(path: String, token: String?): HttpResponse = client.post(path) {
             token?.let { header(ACCESS_JWT_HEADER, it) }
         }
 
@@ -98,62 +108,86 @@ class NotificationRoutesTest :
             Json.parseToJsonElement(bodyAsText()).jsonObject["code"]?.jsonPrimitive?.content shouldBe code
         }
 
-        suspend fun HttpResponse.issues(): JsonArray = Json.parseToJsonElement(bodyAsText()).jsonArray
+        suspend fun HttpResponse.notifications(): JsonArray = Json.parseToJsonElement(bodyAsText()).jsonArray
+
+        suspend fun HttpResponse.json(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
 
         fun JsonArray.keys() = map { it.jsonObject["key"]?.jsonPrimitive?.content }
 
-        "list should return the issues with every property, the latest first" {
+        "list should return the notifications with every property, the latest first" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1", "no city", "PlaceLookupException")
+            givenUser("admin2", AppRole.ADMIN)
+            report(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1", "ingen by", "PlaceLookupException")
             report(NotificationCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
 
             withApp {
-                val response = get("/api/issues", admin)
+                val response = get("/api/notifications", admin)
 
                 response.status shouldBe HttpStatusCode.OK
-                val issues = response.issues()
-                issues.keys() shouldBe listOf("JLR_AUTH_FAILED", "PLACE_MISSING:1")
-                val place: JsonObject = issues[1].jsonObject
+                val notifications = response.notifications()
+                notifications.keys() shouldBe listOf("JLR_AUTH_FAILED", "PLACE_MISSING:1")
+                val place: JsonObject = notifications[1].jsonObject
+                place["category"]?.jsonPrimitive?.content shouldBe "TECHNICAL"
                 place["code"]?.jsonPrimitive?.content shouldBe "PLACE_MISSING"
                 place["severity"]?.jsonPrimitive?.content shouldBe "WARN"
                 place["status"]?.jsonPrimitive?.content shouldBe "OPEN"
-                place["message"]?.jsonPrimitive?.content shouldBe "no city"
+                place["message"]?.jsonPrimitive?.content shouldBe "ingen by"
                 place["causeType"]?.jsonPrimitive?.content shouldBe "PlaceLookupException"
                 place["occurrenceCount"]?.jsonPrimitive?.int shouldBe 1
                 place["resolvedTime"] shouldBe JsonNull
-                place["read"]?.jsonPrimitive?.boolean shouldBe false
                 place["readTime"] shouldBe JsonNull
                 place["version"]?.jsonPrimitive?.int shouldBe 1
-                issues[0].jsonObject["severity"]?.jsonPrimitive?.content shouldBe "ERROR"
+                notifications[0].jsonObject["severity"]?.jsonPrimitive?.content shouldBe "ERROR"
                 place.keys shouldBe setOf(
-                    "id", "code", "key", "severity", "status", "message", "causeType", "occurrenceCount",
-                    "firstOccurredTime", "lastOccurredTime", "resolvedTime", "read", "readTime",
-                    "version",
+                    "id", "category", "code", "key", "severity", "status", "message", "causeType", "occurrenceCount",
+                    "firstOccurredTime", "lastOccurredTime", "resolvedTime", "readTime", "version",
                 )
             }
         }
 
-        "list should filter on read, status and limit" {
+        "list should show a user only the notifications it is a recipient of, with its own read state" {
             val admin = givenUser("admin", AppRole.ADMIN)
+            val admin2 = givenUser("admin2", AppRole.ADMIN)
+            val family = givenUser("family", AppRole.FAMILY_USER)
+            val guest = givenUser("guest", AppRole.GUEST_USER)
+            report(NotificationCode.PLACE_MISSING, "both")
+            report(NotificationCode.PLACE_MISSING, "only admin", recipients = listOf("admin"))
+            notificationRepository.setRead("admin", idOf(NotificationCode.PLACE_MISSING, "both"), 1, true, "admin")
+
+            withApp {
+                get("/api/notifications", admin).notifications().keys().toSet() shouldBe setOf("both", "only admin")
+                get("/api/notifications", admin2).notifications().keys() shouldBe listOf("both")
+                // The read state of admin is not the read state of admin2
+                get("/api/notifications?read=true", admin).notifications().keys() shouldBe listOf("both")
+                get("/api/notifications?read=true", admin2).notifications() shouldBe JsonArray(emptyList())
+                // A technical notification never reaches a user that is not a recipient
+                get("/api/notifications", family).notifications() shouldBe JsonArray(emptyList())
+                get("/api/notifications", guest).notifications() shouldBe JsonArray(emptyList())
+            }
+        }
+
+        "list should filter on read, status, category and limit" {
+            val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
             report(NotificationCode.PLACE_MISSING, "unread")
             report(NotificationCode.PLACE_MISSING, "read")
             report(NotificationCode.PLACE_MISSING, "resolved")
             notificationRepository.resolve(NotificationCode.PLACE_MISSING, "resolved", "system")
-            val readId = checkNotNull(
-                notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "read"),
-            ).id
-            notificationRepository.setRead(readId, 1, true, "system")
+            notificationRepository.setRead("admin", idOf(NotificationCode.PLACE_MISSING, "read"), 1, true, "admin")
 
             withApp {
-                get("/api/issues?read=true", admin).issues().keys() shouldBe listOf("read")
-                get("/api/issues?read=false&status=OPEN", admin).issues().keys() shouldBe listOf("unread")
-                get("/api/issues?status=RESOLVED", admin).issues().keys() shouldBe listOf("resolved")
-                get("/api/issues?limit=2", admin).issues().size shouldBe 2
-                get("/api/issues?limit=500", admin).issues().size shouldBe 3
+                get("/api/notifications?read=true", admin).notifications().keys() shouldBe listOf("read")
+                get("/api/notifications?read=false&status=OPEN", admin).notifications().keys() shouldBe
+                    listOf("unread")
+                get("/api/notifications?status=RESOLVED", admin).notifications().keys() shouldBe listOf("resolved")
+                get("/api/notifications?category=TECHNICAL", admin).notifications().size shouldBe 3
+                get("/api/notifications?category=FUNCTIONAL", admin).notifications().size shouldBe 0
+                get("/api/notifications?limit=2", admin).notifications().size shouldBe 2
+                get("/api/notifications?limit=500", admin).notifications().size shouldBe 3
             }
         }
 
-        "list should respond 400 for an invalid read, status or limit" {
+        "list should respond 400 for an invalid read, status, category or limit" {
             val admin = givenUser("admin", AppRole.ADMIN)
 
             withApp {
@@ -161,94 +195,141 @@ class NotificationRoutesTest :
                     "read=yes",
                     "status=open",
                     "status=DONE",
+                    "category=technical",
+                    "category=OTHER",
                     "limit=0",
                     "limit=501",
                     "limit=-1",
                     "limit=many",
                 ).forEach {
                     withClue(it) {
-                        get("/api/issues?$it", admin).shouldBeError(HttpStatusCode.BadRequest, "INVALID_REQUEST")
+                        get("/api/notifications?$it", admin)
+                            .shouldBeError(HttpStatusCode.BadRequest, "INVALID_REQUEST")
                     }
                 }
             }
         }
 
-        "list should return at most 100 issues by default" {
+        "list should return at most 100 notifications by default" {
             val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
             repeat(101) { report(NotificationCode.PLACE_MISSING, "k$it") }
 
             withApp {
-                get("/api/issues", admin).issues().size shouldBe 100
-                get("/api/issues?limit=101", admin).issues().size shouldBe 101
+                get("/api/notifications", admin).notifications().size shouldBe 100
+                get("/api/notifications?limit=101", admin).notifications().size shouldBe 101
             }
         }
 
-        "unread count should count the issues that are open and not read" {
+        "unread count should count the notifications of the user that are open and not read" {
             val admin = givenUser("admin", AppRole.ADMIN)
+            val family = givenUser("family", AppRole.FAMILY_USER)
+            givenUser("admin2", AppRole.ADMIN)
             report(NotificationCode.PLACE_MISSING, "unread")
             report(NotificationCode.PLACE_MISSING, "read")
             report(NotificationCode.PLACE_MISSING, "resolved")
             notificationRepository.resolve(NotificationCode.PLACE_MISSING, "resolved", "system")
-            notificationRepository.setRead(
-                checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "read")).id,
-                1,
-                true,
-                "system",
-            )
+            notificationRepository.setRead("admin", idOf(NotificationCode.PLACE_MISSING, "read"), 1, true, "admin")
 
             withApp {
-                val response = get("/api/issues/unread-count", admin)
+                val response = get("/api/notifications/unread-count", admin)
 
                 response.status shouldBe HttpStatusCode.OK
-                Json.parseToJsonElement(response.bodyAsText()).jsonObject["count"]?.jsonPrimitive?.int shouldBe 1
+                response.json()["count"]?.jsonPrimitive?.int shouldBe 1
+                get("/api/notifications/unread-count", family).json()["count"]?.jsonPrimitive?.int shouldBe 0
             }
         }
 
-        "put should mark the issue read and unread, and respond with the issue" {
+        "mark all read should mark the notifications of the user only, and answer how many changed" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(NotificationCode.PLACE_MISSING, "k")
-            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
+            val admin2 = givenUser("admin2", AppRole.ADMIN)
+            report(NotificationCode.PLACE_MISSING, "a")
+            report(NotificationCode.PLACE_MISSING, "b")
+            notificationRepository.resolve(NotificationCode.PLACE_MISSING, "b", "system")
 
             withApp {
-                val read = put("/api/issues/$id", admin, """{"version":1,"read":true}""")
+                val first = post("/api/notifications/mark-all-read", admin)
+                first.status shouldBe HttpStatusCode.OK
+                first.json()["count"]?.jsonPrimitive?.int shouldBe 2
+
+                post("/api/notifications/mark-all-read", admin).json()["count"]?.jsonPrimitive?.int shouldBe 0
+                get("/api/notifications?read=false", admin).notifications().size shouldBe 0
+                get("/api/notifications?read=false", admin2).notifications().size shouldBe 2
+            }
+        }
+
+        "put should mark the notification read and unread, and respond with it" {
+            val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
+            report(NotificationCode.PLACE_MISSING, "k")
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
+
+            withApp {
+                val read = put("/api/notifications/$id", admin, """{"version":1,"read":true}""")
                 read.status shouldBe HttpStatusCode.OK
-                val readBody = Json.parseToJsonElement(read.bodyAsText()).jsonObject
-                readBody["read"]?.jsonPrimitive?.boolean shouldBe true
+                val readBody = read.json()
                 (readBody["readTime"] != JsonNull) shouldBe true
                 readBody["version"]?.jsonPrimitive?.int shouldBe 2
 
-                val unchanged = put("/api/issues/$id", admin, """{"version":2,"read":true}""")
-                Json.parseToJsonElement(unchanged.bodyAsText()).jsonObject["version"]?.jsonPrimitive?.int shouldBe 2
+                val unchanged = put("/api/notifications/$id", admin, """{"version":2,"read":true}""")
+                unchanged.json()["version"]?.jsonPrimitive?.int shouldBe 2
 
-                val unread = put("/api/issues/$id", admin, """{"version":2,"read":false}""")
-                val unreadBody = Json.parseToJsonElement(unread.bodyAsText()).jsonObject
-                unreadBody["read"]?.jsonPrimitive?.boolean shouldBe false
+                val unreadBody = put("/api/notifications/$id", admin, """{"version":2,"read":false}""").json()
                 unreadBody["readTime"] shouldBe JsonNull
                 unreadBody["version"]?.jsonPrimitive?.int shouldBe 3
             }
-            notificationRepository.findById(id)?.readTime shouldBe null
+            notificationRepository.findForRecipient("admin", id)?.readTime shouldBe null
+        }
+
+        "put should change the read state of the caller only" {
+            val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
+            report(NotificationCode.PLACE_MISSING, "k")
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
+
+            withApp {
+                put("/api/notifications/$id", admin, """{"version":1,"read":true}""").status shouldBe HttpStatusCode.OK
+            }
+            notificationRepository.findForRecipient("admin2", id)?.readTime shouldBe null
+            notificationRepository.findForRecipient("admin2", id)?.version shouldBe 1
         }
 
         "put should respond 404 for an unknown or non-numeric id, 412 for an outdated version" {
             val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
             report(NotificationCode.PLACE_MISSING, "k")
-            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
 
             withApp {
-                put("/api/issues/${id + 1}", admin, """{"version":1,"read":true}""")
+                put("/api/notifications/${id + 1}", admin, """{"version":1,"read":true}""")
                     .shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
-                put("/api/issues/abc", admin, """{"version":1,"read":true}""")
+                put("/api/notifications/abc", admin, """{"version":1,"read":true}""")
                     .shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
-                put("/api/issues/unread-count", admin, "not json").shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
-                put("/api/issues/$id", admin, """{"version":9,"read":true}""")
+                put("/api/notifications/unread-count", admin, "not json")
+                    .shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
+                put("/api/notifications/$id", admin, """{"version":9,"read":true}""")
                     .shouldBeError(HttpStatusCode.PreconditionFailed, "VERSION_MISMATCH")
             }
         }
 
+        "put should respond 404 for a notification of somebody else, and change nothing" {
+            givenUser("admin", AppRole.ADMIN)
+            val family = givenUser("family", AppRole.FAMILY_USER)
+            report(NotificationCode.PLACE_MISSING, "k", recipients = listOf("admin"))
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
+
+            withApp {
+                put("/api/notifications/$id", family, """{"version":1,"read":true}""")
+                    .shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
+            }
+            notificationRepository.findForRecipient("admin", id)?.readTime shouldBe null
+        }
+
         "put should respond 400 for a body that is not valid or misses a property, 415 and 413" {
             val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
             report(NotificationCode.PLACE_MISSING, "k")
-            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
 
             withApp {
                 listOf(
@@ -260,17 +341,14 @@ class NotificationRoutesTest :
                 )
                     .forEach {
                         withClue(it) {
-                            put(
-                                "/api/issues/$id",
-                                admin,
-                                it,
-                            ).shouldBeError(HttpStatusCode.BadRequest, "INVALID_REQUEST")
+                            put("/api/notifications/$id", admin, it)
+                                .shouldBeError(HttpStatusCode.BadRequest, "INVALID_REQUEST")
                         }
                     }
-                client.put("/api/issues/$id") { header(ACCESS_JWT_HEADER, admin) }.status shouldBe
+                client.put("/api/notifications/$id") { header(ACCESS_JWT_HEADER, admin) }.status shouldBe
                     HttpStatusCode.UnsupportedMediaType
                 put(
-                    "/api/issues/$id",
+                    "/api/notifications/$id",
                     admin,
                     """{"version":1,"read":true,"x":"${"x".repeat(70_000)}"}""",
                 ).status shouldBe
@@ -278,22 +356,36 @@ class NotificationRoutesTest :
             }
         }
 
-        "every issue route should respond 401 without a token and 403 for a user that is not an admin" {
-            val family = givenUser("family", AppRole.FAMILY_USER)
-            val guest = givenUser("guest", AppRole.GUEST_USER)
+        "every notification route should respond 401 without a token and 403 for a user without a role" {
             val noRole = givenUser("norole", null)
             val body = """{"version":1,"read":true}"""
 
             withApp {
-                listOf("/api/issues", "/api/issues/unread-count").forEach { path ->
+                listOf("/api/notifications", "/api/notifications/unread-count").forEach { path ->
                     withClue(path) {
                         get(path, null).status shouldBe HttpStatusCode.Unauthorized
-                        listOf(family, guest, noRole).forEach { get(path, it).status shouldBe HttpStatusCode.Forbidden }
+                        get(path, noRole).status shouldBe HttpStatusCode.Forbidden
                     }
                 }
-                put("/api/issues/1", null, body).status shouldBe HttpStatusCode.Unauthorized
-                listOf(family, guest, noRole).forEach {
-                    put("/api/issues/1", it, body).status shouldBe HttpStatusCode.Forbidden
+                post("/api/notifications/mark-all-read", null).status shouldBe HttpStatusCode.Unauthorized
+                post("/api/notifications/mark-all-read", noRole).status shouldBe HttpStatusCode.Forbidden
+                put("/api/notifications/1", null, body).status shouldBe HttpStatusCode.Unauthorized
+                put("/api/notifications/1", noRole, body).status shouldBe HttpStatusCode.Forbidden
+            }
+        }
+
+        "every role may call the notification routes" {
+            val users = listOf(
+                givenUser("admin", AppRole.ADMIN),
+                givenUser("family", AppRole.FAMILY_USER),
+                givenUser("guest", AppRole.GUEST_USER),
+            )
+
+            withApp {
+                users.forEach {
+                    get("/api/notifications", it).status shouldBe HttpStatusCode.OK
+                    get("/api/notifications/unread-count", it).status shouldBe HttpStatusCode.OK
+                    post("/api/notifications/mark-all-read", it).status shouldBe HttpStatusCode.OK
                 }
             }
         }

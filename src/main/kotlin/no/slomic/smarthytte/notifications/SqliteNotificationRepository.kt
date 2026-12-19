@@ -3,22 +3,28 @@ package no.slomic.smarthytte.notifications
 import no.slomic.smarthytte.common.suspendReadTransaction
 import no.slomic.smarthytte.common.suspendTransaction
 import no.slomic.smarthytte.common.truncatedToMillis
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
-import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.plus
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
+
+private const val DELETE_CHUNK_SIZE = 500
 
 class SqliteNotificationRepository(private val clock: Clock = Clock.System) : NotificationRepository {
     // One write transaction takes the write lock first, so the find and the insert can not race with another writer
@@ -27,13 +33,14 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
         key: String,
         message: String,
         causeType: String?,
+        recipientIds: List<String>,
         actor: String,
     ) {
         suspendTransaction {
             val now = clock.now().truncatedToMillis()
             val existing = NotificationTable.selectAll().where(matches(code, key)).singleOrNull()?.toNotification()
             when {
-                existing == null -> insertNew(code, key, message, causeType, actor, now)
+                existing == null -> insertNew(code, key, message, causeType, recipientIds, actor, now)
                 existing.status == NotificationStatus.OPEN -> repeatOpen(existing, message, causeType, actor, now)
                 else -> reopen(existing, message, causeType, actor, now)
             }
@@ -54,52 +61,70 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
         updatedRows > 0
     }
 
-    override suspend fun findById(id: Long): Notification? = suspendReadTransaction {
-        NotificationTable.selectAll().where(NotificationTable.id eq id).singleOrNull()?.toNotification()
+    override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification? = suspendReadTransaction {
+        NotificationTable.selectAll().where(matches(code, key)).singleOrNull()?.toNotification()
     }
 
-    override suspend fun list(isRead: Boolean?, status: NotificationStatus?, limit: Int): List<Notification> =
-        suspendReadTransaction {
-            val conditions = listOfNotNull(
-                isRead?.let { if (it) NotificationTable.readTime.isNotNull() else NotificationTable.readTime.isNull() },
-                status?.let { NotificationTable.status eq it },
+    override suspend fun findForRecipient(guestId: String, id: Long): RecipientNotification? = suspendReadTransaction {
+        recipientJoin().selectAll()
+            .where((NotificationRecipientTable.guestId eq guestId) and (NotificationTable.id eq id))
+            .singleOrNull()
+            ?.toRecipientNotification()
+    }
+
+    override suspend fun list(
+        guestId: String,
+        isRead: Boolean?,
+        status: NotificationStatus?,
+        category: NotificationCategory?,
+        limit: Int,
+    ): List<RecipientNotification> = suspendReadTransaction {
+        val readTime = NotificationRecipientTable.readTime
+        val conditions = listOfNotNull(
+            NotificationRecipientTable.guestId eq guestId,
+            isRead?.let { if (it) readTime.isNotNull() else readTime.isNull() },
+            status?.let { NotificationTable.status eq it },
+            category?.let { NotificationTable.category eq it },
+        )
+
+        recipientJoin().selectAll()
+            .where(conditions.reduce { all, next -> all and next })
+            .orderBy(NotificationTable.lastOccurredTime to SortOrder.DESC, NotificationTable.id to SortOrder.DESC)
+            .limit(limit)
+            .map { it.toRecipientNotification() }
+    }
+
+    override suspend fun unreadCount(guestId: String): Int = suspendReadTransaction {
+        recipientJoin().selectAll()
+            .where(
+                (NotificationRecipientTable.guestId eq guestId) and
+                    NotificationRecipientTable.readTime.isNull() and
+                    (NotificationTable.status eq NotificationStatus.OPEN),
             )
-
-            NotificationTable.selectAll()
-                .where(conditions.reduceOrNull { all, next -> all and next } ?: Op.TRUE)
-                .orderBy(NotificationTable.lastOccurredTime to SortOrder.DESC, NotificationTable.id to SortOrder.DESC)
-                .limit(limit)
-                .map { it.toNotification() }
-        }
-
-    override suspend fun unreadCount(): Int = suspendReadTransaction {
-        NotificationTable.selectAll()
-            .where((NotificationTable.status eq NotificationStatus.OPEN) and NotificationTable.readTime.isNull())
             .count()
             .toInt()
     }
 
     // The find, the version check and the update are one write transaction, so a concurrent change gives a mismatch
     override suspend fun setRead(
+        guestId: String,
         id: Long,
         expectedVersion: Short,
         read: Boolean,
         actor: String,
     ): NotificationReadOutcome = suspendTransaction {
         val now = clock.now().truncatedToMillis()
-        val stored = NotificationTable.selectAll().where(
-            NotificationTable.id eq id,
-        ).singleOrNull()?.toNotification()
+        val stored = NotificationRecipientTable.selectAll().where(recipientOf(guestId, id)).singleOrNull()
 
         when {
             stored == null -> NotificationReadOutcome.NotFound
 
-            stored.version != expectedVersion -> NotificationReadOutcome.VersionMismatch
+            stored[NotificationRecipientTable.version] != expectedVersion -> NotificationReadOutcome.VersionMismatch
 
-            (stored.readTime != null) == read -> NotificationReadOutcome.Unchanged
+            (stored[NotificationRecipientTable.readTime] != null) == read -> NotificationReadOutcome.Unchanged
 
             else -> {
-                NotificationTable.update(where = { NotificationTable.id eq id }) {
+                NotificationRecipientTable.update(where = { recipientOf(guestId, id) }) {
                     it[readTime] = if (read) now else null
                     it[version] = version + 1.toShort()
                     it[updatedTime] = now
@@ -107,6 +132,18 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
                 }
                 NotificationReadOutcome.Updated
             }
+        }
+    }
+
+    override suspend fun markAllRead(guestId: String, actor: String): Int = suspendTransaction {
+        val now = clock.now().truncatedToMillis()
+        NotificationRecipientTable.update(where = {
+            (NotificationRecipientTable.guestId eq guestId) and NotificationRecipientTable.readTime.isNull()
+        }) {
+            it[readTime] = now
+            it[version] = version + 1.toShort()
+            it[updatedTime] = now
+            it[updatedBy] = actor
         }
     }
 
@@ -126,34 +163,51 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
             }
         }
 
+    // The recipients are deleted here, not by the foreign key: the app opens SQLite without the foreign_keys pragma
     override suspend fun deleteResolvedBefore(cutoff: Instant): Int = suspendTransaction {
         val limit = cutoff.truncatedToMillis()
-        NotificationTable.deleteWhere {
-            (status eq NotificationStatus.RESOLVED) and
-                (resolvedTime less limit) and
-                (readTime.isNull() or (readTime less limit))
-        }
-    }
+        val expiredIds = NotificationTable.select(NotificationTable.id)
+            .where(
+                (NotificationTable.category eq NotificationCategory.TECHNICAL) and
+                    (NotificationTable.status eq NotificationStatus.RESOLVED) and
+                    (NotificationTable.resolvedTime less limit),
+            )
+            .map { it[NotificationTable.id] }
 
-    override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification? = suspendReadTransaction {
-        NotificationTable.selectAll().where(matches(code, key)).singleOrNull()?.toNotification()
+        expiredIds.chunked(DELETE_CHUNK_SIZE).sumOf { ids ->
+            NotificationRecipientTable.deleteWhere { notificationId inList ids }
+            NotificationTable.deleteWhere { NotificationTable.id inList ids }
+        }
     }
 }
 
-private fun matches(code: NotificationCode, key: String) =
-    (NotificationTable.code eq code) and (NotificationTable.issueKey eq key)
+private fun recipientJoin() = NotificationRecipientTable.join(
+    otherTable = NotificationTable,
+    joinType = JoinType.INNER,
+    onColumn = NotificationRecipientTable.notificationId,
+    otherColumn = NotificationTable.id,
+)
 
+private fun matches(code: NotificationCode, key: String) =
+    (NotificationTable.code eq code) and (NotificationTable.notificationKey eq key)
+
+private fun recipientOf(guestId: String, id: Long): Op<Boolean> =
+    (NotificationRecipientTable.guestId eq guestId) and (NotificationRecipientTable.notificationId eq id)
+
+@Suppress("LongParameterList")
 private fun insertNew(
     code: NotificationCode,
     key: String,
     message: String,
     causeType: String?,
+    recipientIds: List<String>,
     actor: String,
     now: Instant,
 ) {
-    NotificationTable.insert {
+    val id: EntityID<Long> = NotificationTable.insert {
+        it[this.category] = code.category
         it[this.code] = code
-        it[issueKey] = key
+        it[notificationKey] = key
         it[status] = NotificationStatus.OPEN
         it[this.message] = message
         it[this.causeType] = causeType
@@ -162,10 +216,17 @@ private fun insertNew(
         it[lastOccurredTime] = now
         it[createdTime] = now
         it[createdBy] = actor
+    }[NotificationTable.id]
+
+    NotificationRecipientTable.batchInsert(recipientIds.distinct()) { guestId ->
+        this[NotificationRecipientTable.notificationId] = id
+        this[NotificationRecipientTable.guestId] = guestId
+        this[NotificationRecipientTable.createdTime] = now
+        this[NotificationRecipientTable.createdBy] = actor
     }
 }
 
-// The admin sees the same state as before, so `version` stays and a stale "mark read" is not rejected
+// Every recipient sees the same state as before, so no `version` changes and a stale "mark read" is not rejected
 private fun repeatOpen(existing: Notification, message: String, causeType: String?, actor: String, now: Instant) {
     NotificationTable.update(where = { NotificationTable.id eq existing.id }) {
         it[this.message] = message
@@ -177,11 +238,11 @@ private fun repeatOpen(existing: Notification, message: String, causeType: Strin
     }
 }
 
+// The existing recipients get it as unread again, and the version of each read one changes with its read state
 private fun reopen(existing: Notification, message: String, causeType: String?, actor: String, now: Instant) {
     NotificationTable.update(where = { NotificationTable.id eq existing.id }) {
         it[status] = NotificationStatus.OPEN
         it[resolvedTime] = null
-        it[readTime] = null
         it[this.message] = message
         it[this.causeType] = causeType
         it[occurrenceCount] = occurrenceCount + 1
@@ -190,12 +251,21 @@ private fun reopen(existing: Notification, message: String, causeType: String?, 
         it[updatedTime] = now
         it[updatedBy] = actor
     }
+    NotificationRecipientTable.update(where = {
+        (NotificationRecipientTable.notificationId eq existing.id) and NotificationRecipientTable.readTime.isNotNull()
+    }) {
+        it[readTime] = null
+        it[version] = version + 1.toShort()
+        it[updatedTime] = now
+        it[updatedBy] = actor
+    }
 }
 
 private fun ResultRow.toNotification() = Notification(
     id = this[NotificationTable.id].value,
+    category = this[NotificationTable.category],
     code = this[NotificationTable.code],
-    key = this[NotificationTable.issueKey],
+    key = this[NotificationTable.notificationKey],
     status = this[NotificationTable.status],
     message = this[NotificationTable.message],
     causeType = this[NotificationTable.causeType],
@@ -203,6 +273,10 @@ private fun ResultRow.toNotification() = Notification(
     firstOccurredTime = this[NotificationTable.firstOccurredTime],
     lastOccurredTime = this[NotificationTable.lastOccurredTime],
     resolvedTime = this[NotificationTable.resolvedTime],
-    readTime = this[NotificationTable.readTime],
-    version = this[NotificationTable.version],
+)
+
+private fun ResultRow.toRecipientNotification() = RecipientNotification(
+    notification = toNotification(),
+    readTime = this[NotificationRecipientTable.readTime],
+    version = this[NotificationRecipientTable.version],
 )

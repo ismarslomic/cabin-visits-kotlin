@@ -35,6 +35,7 @@ import no.slomic.smarthytte.guests.GuestRepository
 import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.guests.configureGuestRoutes
 import no.slomic.smarthytte.notifications.LoggingTechnicalNotifier
+import no.slomic.smarthytte.notifications.NotificationRepository
 import no.slomic.smarthytte.notifications.NotificationService
 import no.slomic.smarthytte.notifications.PersistingTechnicalNotifier
 import no.slomic.smarthytte.notifications.SqliteNotificationRepository
@@ -124,9 +125,6 @@ fun Application.module() {
     // Initialize monitoring
     val meterRegistry = configureMonitoring()
 
-    // One reporter for every service that reports operational issues
-    val technicalNotifier = createTechnicalNotifier()
-
     // Create the Http client
     val httpClient = HttpClientProvider.client
     monitor.subscribe(ApplicationStopped) {
@@ -140,14 +138,18 @@ fun Application.module() {
     val vehicleTripRepository: VehicleTripRepository = SqliteVehicleTripRepository()
     val checkInOutSensorRepository: CheckInOutSensorRepository = SqliteCheckInOutSensorRepository()
     val guestRepository: GuestRepository = SqliteGuestRepository()
+    val notificationRepository: NotificationRepository = SqliteNotificationRepository()
 
     // Initialize services
+    val guestQueryService = GuestQueryService(guestRepository)
+
+    // One notifier for every service that reports operational problems, they go to the admins
+    val technicalNotifier = createTechnicalNotifier(notificationRepository, guestQueryService)
     val syncCheckpointService = SyncCheckpointService(syncCheckpointRepository)
     val vehicleTripService =
         createVehicleTripService(vehicleTripRepository, syncCheckpointService, httpClient, technicalNotifier)
     val checkInOutSensorService =
         CheckInOutSensorService(checkInOutSensorRepository, syncCheckpointService, technicalNotifier)
-    val guestQueryService = GuestQueryService(guestRepository)
     val guestAvatarService = GuestAvatarService(guestRepository)
     val checkInOutService =
         createCheckInOutService(
@@ -209,7 +211,7 @@ fun Application.module() {
             appUserService = appUserService,
             cloudflareAccess = cloudflareAccess,
             apiKeys = apiKeys,
-            notificationService = NotificationService(SqliteNotificationRepository()),
+            notificationService = NotificationService(notificationRepository),
         ),
     )
 }
@@ -349,7 +351,7 @@ fun Application.startBackgroundSync(
     // Push the reservation changes in the calendar outbox to Google Calendar
     startCalendarOutboxDrain(reservationService, meterRegistry, technicalNotifier)
 
-    // Resolve an expired JLR approval issue and delete old resolved issues
+    // Resolve an expired JLR approval notification and delete old resolved technical notifications
     startNotificationCleanup(SqliteNotificationRepository(), approvalExpiry = DEVICE_LOGIN_MAX_WAIT)
 }
 
@@ -363,9 +365,12 @@ fun isDaytime(): Boolean {
     return now in startTime..endTime
 }
 
-/** Logs every issue and stores it, so it can be shown to an admin. */
-private fun createTechnicalNotifier(): TechnicalNotifier =
-    PersistingTechnicalNotifier(LoggingTechnicalNotifier(), SqliteNotificationRepository())
+/** Logs every problem and stores it as a notification for the admins. */
+private fun createTechnicalNotifier(
+    notificationRepository: NotificationRepository,
+    guestQueryService: GuestQueryService,
+): TechnicalNotifier =
+    PersistingTechnicalNotifier(LoggingTechnicalNotifier(), notificationRepository, guestQueryService)
 
 private fun createVehicleTripService(
     vehicleTripRepository: VehicleTripRepository,

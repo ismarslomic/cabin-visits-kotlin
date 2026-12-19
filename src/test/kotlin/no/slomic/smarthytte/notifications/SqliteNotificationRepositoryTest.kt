@@ -1,14 +1,18 @@
 package no.slomic.smarthytte.notifications
 
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import no.slomic.smarthytte.auth.testGuest
+import no.slomic.smarthytte.guests.AppRole
+import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.utils.TestDbSetup
 import no.slomic.smarthytte.vehicletrips.jlr.MutableClock
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import org.jetbrains.exposed.v1.jdbc.update
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -19,6 +23,9 @@ private val START = Instant.parse("2026-11-16T10:00:00Z")
 private const val ACTOR = "system"
 private val CODE = NotificationCode.PLACE_MISSING
 private const val KEY = "PLACE_MISSING:1"
+private const val ADMIN_A = "admin.a"
+private const val ADMIN_B = "admin.b"
+private const val FAMILY = "family.f"
 
 class SqliteNotificationRepositoryTest :
     StringSpec({
@@ -29,38 +36,75 @@ class SqliteNotificationRepositoryTest :
         beforeTest {
             testDbSetup.setupDb()
             clock.current = START
+            val guests = SqliteGuestRepository()
+            guests.addOrUpdate(testGuest(ADMIN_A, role = AppRole.ADMIN))
+            guests.addOrUpdate(testGuest(ADMIN_B, role = AppRole.ADMIN))
+            guests.addOrUpdate(testGuest(FAMILY, role = AppRole.FAMILY_USER))
         }
 
         afterTest { testDbSetup.teardownDb() }
 
-        suspend fun record(message: String = "no city", causeType: String? = null, key: String = KEY) =
-            repository.record(code = CODE, key = key, message = message, causeType = causeType, actor = ACTOR)
+        suspend fun record(
+            message: String = "ingen by",
+            causeType: String? = null,
+            key: String = KEY,
+            code: NotificationCode = CODE,
+            recipients: List<String> = listOf(ADMIN_A, ADMIN_B),
+        ) = repository.record(code, key, message, causeType, recipients, ACTOR)
 
         suspend fun find(key: String = KEY): Notification? = repository.findByCodeAndKey(CODE, key)
 
-        fun markRead(at: Instant) {
-            transaction { NotificationTable.update { it[readTime] = at } }
+        suspend fun idOf(key: String = KEY): Long = checkNotNull(find(key)).id
+
+        suspend fun view(guestId: String = ADMIN_A, key: String = KEY): RecipientNotification =
+            checkNotNull(repository.findForRecipient(guestId, idOf(key)))
+
+        suspend fun list(
+            guestId: String = ADMIN_A,
+            isRead: Boolean? = null,
+            status: NotificationStatus? = null,
+            category: NotificationCategory? = null,
+            limit: Int = 10,
+        ) = repository.list(guestId, isRead, status, category, limit)
+
+        fun recipientRows() = transaction { NotificationRecipientTable.selectAll().count() }
+
+        "record a new problem: insert it as an open technical notification with count 1" {
+            record(message = "mangler startby", causeType = "PlaceLookupException")
+
+            val notification = checkNotNull(find())
+            notification.category shouldBe NotificationCategory.TECHNICAL
+            notification.code shouldBe CODE
+            notification.key shouldBe KEY
+            notification.status shouldBe NotificationStatus.OPEN
+            notification.message shouldBe "mangler startby"
+            notification.causeType shouldBe "PlaceLookupException"
+            notification.occurrenceCount shouldBe 1
+            notification.firstOccurredTime shouldBe START
+            notification.lastOccurredTime shouldBe START
+            notification.resolvedTime.shouldBeNull()
+            notification.severity shouldBe NotificationSeverity.WARN
         }
 
-        "record a new problem: insert it as an open, unread issue with count 1" {
-            record(message = "no start city", causeType = "PlaceLookupException")
+        "record a new problem: give every recipient an unread row with version 1" {
+            record()
 
-            val issue = find().shouldNotBeNullNotification()
-            issue.code shouldBe CODE
-            issue.key shouldBe KEY
-            issue.status shouldBe NotificationStatus.OPEN
-            issue.message shouldBe "no start city"
-            issue.causeType shouldBe "PlaceLookupException"
-            issue.occurrenceCount shouldBe 1
-            issue.firstOccurredTime shouldBe START
-            issue.lastOccurredTime shouldBe START
-            issue.resolvedTime.shouldBeNull()
-            issue.readTime.shouldBeNull()
-            issue.version shouldBe 1
-            issue.severity shouldBe NotificationSeverity.WARN
+            view(ADMIN_A).readTime.shouldBeNull()
+            view(ADMIN_A).version shouldBe 1
+            view(ADMIN_B).readTime.shouldBeNull()
+            recipientRows() shouldBe 2
+            repository.findForRecipient(FAMILY, idOf()).shouldBeNull()
         }
 
-        "record a new problem: keep issues with the same code and different keys apart" {
+        "record a new problem: a guest listed twice gets one row, and no recipients gives none" {
+            record(recipients = listOf(ADMIN_A, ADMIN_A))
+            record(key = "PLACE_MISSING:2", recipients = emptyList())
+
+            recipientRows() shouldBe 1
+            find("PLACE_MISSING:2")?.status shouldBe NotificationStatus.OPEN
+        }
+
+        "record a new problem: keep notifications with the same code and different keys apart" {
             record(key = "PLACE_MISSING:1")
             record(key = "PLACE_MISSING:2")
 
@@ -75,65 +119,81 @@ class SqliteNotificationRepositoryTest :
                 row[NotificationTable.createdBy] shouldBe ACTOR
                 row[NotificationTable.updatedBy].shouldBeNull()
                 row[NotificationTable.updatedTime].shouldBeNull()
+                val recipient = NotificationRecipientTable.selectAll().first()
+                recipient[NotificationRecipientTable.createdBy] shouldBe ACTOR
+                recipient[NotificationRecipientTable.updatedBy].shouldBeNull()
             }
         }
 
-        "record a repeat of an open issue: count it, update message and last time, and keep one row" {
-            record(message = "first")
+        "record a repeat of an open problem: count it, update message and last time, and keep one row" {
+            record(message = "første")
             clock.current = START + 10.minutes
 
-            record(message = "second", causeType = "IllegalStateException")
+            record(message = "andre", causeType = "IllegalStateException")
 
-            val issue = find().shouldNotBeNullNotification()
-            issue.occurrenceCount shouldBe 2
-            issue.message shouldBe "second"
-            issue.causeType shouldBe "IllegalStateException"
-            issue.firstOccurredTime shouldBe START
-            issue.lastOccurredTime shouldBe START + 10.minutes
+            val notification = checkNotNull(find())
+            notification.occurrenceCount shouldBe 2
+            notification.message shouldBe "andre"
+            notification.causeType shouldBe "IllegalStateException"
+            notification.firstOccurredTime shouldBe START
+            notification.lastOccurredTime shouldBe START + 10.minutes
             transaction { NotificationTable.selectAll().count() } shouldBe 1
         }
 
-        "record a repeat of an open issue: keep readTime and version, so a read issue stays read" {
+        "record a repeat of an open problem: keep every read time and version, and add no recipient" {
             record()
-            markRead(START + 1.minutes)
+            val id = idOf()
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A)
             clock.current = START + 10.minutes
 
-            record()
+            record(recipients = listOf(ADMIN_A, ADMIN_B, FAMILY))
 
-            val issue = find().shouldNotBeNullNotification()
-            issue.readTime shouldBe START + 1.minutes
-            issue.version shouldBe 1
-            issue.status shouldBe NotificationStatus.OPEN
+            view(ADMIN_A).readTime shouldBe START
+            view(ADMIN_A).version shouldBe 2
+            view(ADMIN_B).readTime.shouldBeNull()
+            view(ADMIN_B).version shouldBe 1
+            repository.findForRecipient(FAMILY, id).shouldBeNull()
+            recipientRows() shouldBe 2
         }
 
-        "resolve: set the issue to resolved with the time and bump the version" {
+        "resolve: set the notification to resolved with the time and bump the version" {
             record()
             clock.current = START + 5.minutes
 
             repository.resolve(CODE, KEY, ACTOR) shouldBe true
 
-            val issue = find().shouldNotBeNullNotification()
-            issue.status shouldBe NotificationStatus.RESOLVED
-            issue.resolvedTime shouldBe START + 5.minutes
-            issue.version shouldBe 2
+            val notification = checkNotNull(find())
+            notification.status shouldBe NotificationStatus.RESOLVED
+            notification.resolvedTime shouldBe START + 5.minutes
+            transaction { NotificationTable.selectAll().single()[NotificationTable.version] } shouldBe 2
         }
 
-        "resolve: keep readTime and the row when the issue was read" {
+        "resolve: keep the read time and the version of the recipients" {
             record()
-            markRead(START + 1.minutes)
+            repository.setRead(ADMIN_A, idOf(), 1, true, ADMIN_A)
 
             repository.resolve(CODE, KEY, ACTOR)
 
-            find().shouldNotBeNullNotification().readTime shouldBe START + 1.minutes
+            view(ADMIN_A).readTime shouldBe START
+            view(ADMIN_A).version shouldBe 2
+            view(ADMIN_B).version shouldBe 1
         }
 
-        "resolve: answer false and create no row when there is no issue" {
+        "resolve: a stale mark read after a resolve still succeeds" {
+            record()
+            val id = idOf()
+            repository.resolve(CODE, KEY, ACTOR)
+
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A) shouldBe NotificationReadOutcome.Updated
+        }
+
+        "resolve: answer false and create no row when there is no notification" {
             repository.resolve(CODE, KEY, ACTOR) shouldBe false
 
             transaction { NotificationTable.selectAll().count() } shouldBe 0
         }
 
-        "resolve: answer false for an issue that is already resolved and leave it alone" {
+        "resolve: answer false for a notification that is already resolved and leave it alone" {
             record()
             repository.resolve(CODE, KEY, ACTOR)
             val resolved = find()
@@ -143,38 +203,42 @@ class SqliteNotificationRepositoryTest :
             find() shouldBe resolved
         }
 
-        "resolve: only resolve the issue with the given key" {
+        "resolve: only resolve the notification with the given key" {
             record(key = "PLACE_MISSING:1")
             record(key = "PLACE_MISSING:2")
 
             repository.resolve(CODE, "PLACE_MISSING:1", ACTOR)
 
-            find("PLACE_MISSING:1").shouldNotBeNullNotification().status shouldBe NotificationStatus.RESOLVED
-            find("PLACE_MISSING:2").shouldNotBeNullNotification().status shouldBe NotificationStatus.OPEN
+            find("PLACE_MISSING:1")?.status shouldBe NotificationStatus.RESOLVED
+            find("PLACE_MISSING:2")?.status shouldBe NotificationStatus.OPEN
         }
 
-        "record a repeat of a resolved issue: reopen the row as unread and clear the resolve time" {
+        "record a repeat of a resolved problem: reopen it, clear every read state and bump the changed versions" {
             record()
-            markRead(START + 1.minutes)
+            val id = idOf()
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A)
             repository.resolve(CODE, KEY, ACTOR)
             clock.current = START + 20.minutes
 
-            record(message = "again")
+            record(message = "igjen", recipients = listOf(ADMIN_A, ADMIN_B, FAMILY))
 
-            val issue = find().shouldNotBeNullNotification()
-            issue.status shouldBe NotificationStatus.OPEN
-            issue.readTime.shouldBeNull()
-            issue.resolvedTime.shouldBeNull()
-            issue.occurrenceCount shouldBe 2
-            issue.message shouldBe "again"
-            issue.lastOccurredTime shouldBe START + 20.minutes
-            issue.version shouldBe 3
+            val notification = checkNotNull(find())
+            notification.status shouldBe NotificationStatus.OPEN
+            notification.resolvedTime.shouldBeNull()
+            notification.occurrenceCount shouldBe 2
+            notification.message shouldBe "igjen"
+            notification.lastOccurredTime shouldBe START + 20.minutes
+            view(ADMIN_A).readTime.shouldBeNull()
+            view(ADMIN_A).version shouldBe 3
+            // This recipient had not read it, so its read state did not change
+            view(ADMIN_B).version shouldBe 1
+            repository.findForRecipient(FAMILY, id).shouldBeNull()
             transaction { NotificationTable.selectAll().count() } shouldBe 1
         }
 
-        "find: return null when the issue does not exist" {
+        "find: return null when the notification does not exist" {
             find().shouldBeNull()
-            repository.findById(1).shouldBeNull()
+            repository.findForRecipient(ADMIN_A, 1).shouldBeNull()
         }
 
         "list: sort by last occurrence and then id, both descending, and apply the limit" {
@@ -185,8 +249,8 @@ class SqliteNotificationRepositoryTest :
             record(key = "a")
 
             // c and a occurred at the same time, so the higher id comes first
-            repository.list(null, null, 10).map { it.key } shouldBe listOf("c", "a", "b")
-            repository.list(null, null, 2).map { it.key } shouldBe listOf("c", "a")
+            list().map { it.notification.key } shouldBe listOf("c", "a", "b")
+            list(limit = 2).map { it.notification.key } shouldBe listOf("c", "a")
         }
 
         "list: sort occurrences that differ by milliseconds within the same second" {
@@ -198,149 +262,221 @@ class SqliteNotificationRepositoryTest :
             clock.current = START + 1500.milliseconds
             record(key = "fourth")
 
-            repository.list(null, null, 10).map { it.key } shouldBe listOf("fourth", "third", "second", "first")
+            list().map { it.notification.key } shouldBe listOf("fourth", "third", "second", "first")
         }
 
         "list: filter on read state and status, and combine the filters" {
             record(key = "unread")
             record(key = "read")
             record(key = "resolved")
-            val read = checkNotNull(find("read")).id
-            repository.setRead(read, 1, true, ACTOR)
+            repository.setRead(ADMIN_A, idOf("read"), 1, true, ADMIN_A)
             repository.resolve(CODE, "resolved", ACTOR)
 
-            repository.list(true, null, 10).map { it.key } shouldBe listOf("read")
-            repository.list(false, null, 10).map { it.key }.toSet() shouldBe setOf("unread", "resolved")
-            repository.list(null, NotificationStatus.RESOLVED, 10).map { it.key } shouldBe listOf("resolved")
-            repository.list(false, NotificationStatus.OPEN, 10).map { it.key } shouldBe listOf("unread")
-            repository.list(true, NotificationStatus.RESOLVED, 10) shouldBe emptyList()
+            list(isRead = true).map { it.notification.key } shouldBe listOf("read")
+            list(isRead = false).map { it.notification.key }.toSet() shouldBe setOf("unread", "resolved")
+            list(status = NotificationStatus.RESOLVED).map { it.notification.key } shouldBe listOf("resolved")
+            list(isRead = false, status = NotificationStatus.OPEN).map { it.notification.key } shouldBe
+                listOf("unread")
+            list(isRead = true, status = NotificationStatus.RESOLVED) shouldBe emptyList()
         }
 
-        "unread count: count only open issues that are not read" {
+        "list: filter on category" {
+            record()
+
+            list(category = NotificationCategory.TECHNICAL).size shouldBe 1
+            list(category = NotificationCategory.FUNCTIONAL) shouldBe emptyList()
+        }
+
+        "list: show a guest only its own notifications and its own read state" {
+            record(key = "both")
+            record(key = "only a", recipients = listOf(ADMIN_A))
+            repository.setRead(ADMIN_A, idOf("both"), 1, true, ADMIN_A)
+
+            list(ADMIN_A).map { it.notification.key } shouldContainExactlyInAnyOrder listOf("both", "only a")
+            list(ADMIN_B).map { it.notification.key } shouldBe listOf("both")
+            list(ADMIN_B).single().readTime.shouldBeNull()
+            list(FAMILY) shouldBe emptyList()
+        }
+
+        "unread count: count only the unread notifications of the guest that are not resolved" {
             record(key = "unread")
             record(key = "read")
             record(key = "resolved")
-            repository.setRead(checkNotNull(find("read")).id, 1, true, ACTOR)
+            record(key = "only b", recipients = listOf(ADMIN_B))
+            repository.setRead(ADMIN_A, idOf("read"), 1, true, ADMIN_A)
             repository.resolve(CODE, "resolved", ACTOR)
 
-            repository.unreadCount() shouldBe 1
+            repository.unreadCount(ADMIN_A) shouldBe 1
+            repository.unreadCount(ADMIN_B) shouldBe 3
+            repository.unreadCount(FAMILY) shouldBe 0
         }
 
-        "set read: mark read, bump the version and write the actor" {
+        "set read: mark read, bump the version of the recipient only and write the actor" {
             record()
-            val id = checkNotNull(find()).id
+            val id = idOf()
             clock.current = START + 1.minutes
 
-            repository.setRead(id, 1, true, "admin") shouldBe NotificationReadOutcome.Updated
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A) shouldBe NotificationReadOutcome.Updated
 
-            val issue = checkNotNull(repository.findById(id))
-            issue.readTime shouldBe START + 1.minutes
-            issue.version shouldBe 2
-            transaction { NotificationTable.selectAll().single()[NotificationTable.updatedBy] } shouldBe "admin"
+            view(ADMIN_A).readTime shouldBe START + 1.minutes
+            view(ADMIN_A).version shouldBe 2
+            view(ADMIN_B).readTime.shouldBeNull()
+            view(ADMIN_B).version shouldBe 1
+            transaction {
+                NotificationRecipientTable.selectAll()
+                    .where(NotificationRecipientTable.guestId eq ADMIN_A)
+                    .single()[NotificationRecipientTable.updatedBy]
+            } shouldBe ADMIN_A
         }
 
         "set read: mark unread again" {
             record()
-            val id = checkNotNull(find()).id
-            repository.setRead(id, 1, true, ACTOR)
+            val id = idOf()
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A)
 
-            repository.setRead(id, 2, false, ACTOR) shouldBe NotificationReadOutcome.Updated
+            repository.setRead(ADMIN_A, id, 2, false, ADMIN_A) shouldBe NotificationReadOutcome.Updated
 
-            val issue = checkNotNull(repository.findById(id))
-            issue.readTime.shouldBeNull()
-            issue.version shouldBe 3
+            view(ADMIN_A).readTime.shouldBeNull()
+            view(ADMIN_A).version shouldBe 3
         }
 
-        "set read: a request for the state the issue has changes nothing and keeps the version" {
+        "set read: a request for the state the recipient has changes nothing and keeps the version" {
             record()
-            val id = checkNotNull(find()).id
+            val id = idOf()
 
-            repository.setRead(id, 1, false, ACTOR) shouldBe NotificationReadOutcome.Unchanged
-            repository.setRead(id, 1, true, ACTOR) shouldBe NotificationReadOutcome.Updated
-            repository.setRead(id, 2, true, ACTOR) shouldBe NotificationReadOutcome.Unchanged
+            repository.setRead(ADMIN_A, id, 1, false, ADMIN_A) shouldBe NotificationReadOutcome.Unchanged
+            repository.setRead(ADMIN_A, id, 1, true, ADMIN_A) shouldBe NotificationReadOutcome.Updated
+            repository.setRead(ADMIN_A, id, 2, true, ADMIN_A) shouldBe NotificationReadOutcome.Unchanged
 
-            checkNotNull(repository.findById(id)).version shouldBe 2
+            view(ADMIN_A).version shouldBe 2
         }
 
-        "set read: reject an outdated version and an unknown issue" {
+        "set read: reject an outdated version, an unknown notification and a guest that is not a recipient" {
             record()
-            val id = checkNotNull(find()).id
+            val id = idOf()
 
-            repository.setRead(id, 7, true, ACTOR) shouldBe NotificationReadOutcome.VersionMismatch
-            repository.setRead(id + 1, 1, true, ACTOR) shouldBe NotificationReadOutcome.NotFound
+            repository.setRead(ADMIN_A, id, 7, true, ADMIN_A) shouldBe NotificationReadOutcome.VersionMismatch
+            repository.setRead(ADMIN_A, id + 1, 1, true, ADMIN_A) shouldBe NotificationReadOutcome.NotFound
+            repository.setRead(FAMILY, id, 1, true, FAMILY) shouldBe NotificationReadOutcome.NotFound
 
-            checkNotNull(repository.findById(id)).readTime.shouldBeNull()
+            view(ADMIN_A).readTime.shouldBeNull()
         }
 
-        "set read: a resolved issue can be marked read" {
+        "set read: a resolved notification can be marked read" {
             record()
             repository.resolve(CODE, KEY, ACTOR)
-            val issue = checkNotNull(find())
 
-            repository.setRead(issue.id, issue.version, true, ACTOR) shouldBe NotificationReadOutcome.Updated
+            repository.setRead(ADMIN_A, idOf(), 1, true, ADMIN_A) shouldBe NotificationReadOutcome.Updated
 
-            checkNotNull(repository.findById(issue.id)).status shouldBe NotificationStatus.RESOLVED
+            view(ADMIN_A).notification.status shouldBe NotificationStatus.RESOLVED
         }
 
-        "resolve open before: resolve only open issues of the code that were last reported before the time" {
+        "mark all read: mark only the unread notifications of the guest, resolved ones too, and bump their version" {
+            record(key = "unread")
+            record(key = "read")
+            record(key = "resolved")
+            repository.setRead(ADMIN_A, idOf("read"), 1, true, ADMIN_A)
+            repository.resolve(CODE, "resolved", ACTOR)
+            clock.current = START + 1.minutes
+
+            repository.markAllRead(ADMIN_A, ADMIN_A) shouldBe 2
+
+            view(ADMIN_A, "unread").readTime shouldBe START + 1.minutes
+            view(ADMIN_A, "unread").version shouldBe 2
+            view(ADMIN_A, "resolved").readTime shouldBe START + 1.minutes
+            // Already read: untouched
+            view(ADMIN_A, "read").readTime shouldBe START
+            view(ADMIN_A, "read").version shouldBe 2
+            // Somebody else's rows are untouched
+            view(ADMIN_B, "unread").readTime.shouldBeNull()
+            view(ADMIN_B, "unread").version shouldBe 1
+        }
+
+        "mark all read: change nothing the second time" {
+            record()
+            repository.markAllRead(ADMIN_A, ADMIN_A) shouldBe 1
+
+            repository.markAllRead(ADMIN_A, ADMIN_A) shouldBe 0
+
+            view(ADMIN_A).version shouldBe 2
+            repository.markAllRead(FAMILY, FAMILY) shouldBe 0
+        }
+
+        "resolve open before: resolve only open notifications of the code last reported before the time" {
             val approval = NotificationCode.JLR_APPROVAL_REQUIRED
-            repository.record(approval, "old", "m", null, ACTOR)
-            repository.record(approval, "done", "m", null, ACTOR)
+            record(code = approval, key = "old")
+            record(code = approval, key = "done")
             repository.resolve(approval, "done", ACTOR)
-            repository.record(NotificationCode.JLR_AUTH_FAILED, "other", "m", null, ACTOR)
+            record(code = NotificationCode.JLR_AUTH_FAILED, key = "other")
             clock.current = START + 10.minutes
-            repository.record(approval, "recent", "m", null, ACTOR)
+            record(code = approval, key = "recent")
             val cutoff = START + 5.minutes
 
             repository.resolveOpenBefore(approval, cutoff, ACTOR) shouldBe 1
 
             repository.findByCodeAndKey(approval, "old")?.status shouldBe NotificationStatus.RESOLVED
-            repository.findByCodeAndKey(approval, "old")?.version shouldBe 2
-            repository.findByCodeAndKey(approval, "done")?.version shouldBe 2
             repository.findByCodeAndKey(approval, "recent")?.status shouldBe NotificationStatus.OPEN
             repository.findByCodeAndKey(NotificationCode.JLR_AUTH_FAILED, "other")?.status shouldBe
                 NotificationStatus.OPEN
             repository.resolveOpenBefore(approval, cutoff, ACTOR) shouldBe 0
         }
 
-        "resolve open before: keep an issue that was last reported exactly at the time" {
+        "resolve open before: keep a notification that was last reported exactly at the time" {
             record()
 
             repository.resolveOpenBefore(CODE, START, ACTOR) shouldBe 0
             repository.resolveOpenBefore(CODE, START + 1.milliseconds, ACTOR) shouldBe 1
         }
 
-        "delete resolved before: delete only resolved issues whose resolve and read time are before the time" {
+        "delete resolved before: delete a technical notification 30 days after it was resolved, read or not" {
             record(key = "open")
             record(key = "resolved")
             record(key = "read later")
             repository.resolve(CODE, "resolved", ACTOR)
             repository.resolve(CODE, "read later", ACTOR)
-            transaction {
-                NotificationTable.update({ NotificationTable.issueKey eq "read later" }) {
-                    it[readTime] =
-                        START + 1.hours
-                }
-            }
+            clock.current = START + 1.hours
+            repository.setRead(ADMIN_A, idOf("read later"), 1, true, ADMIN_A)
+            val cutoff = START + 30.days
 
-            // "resolved" was resolved at START and never read, "read later" was read an hour after the resolve
-            repository.deleteResolvedBefore(START + 1.minutes) shouldBe 1
-            repository.deleteResolvedBefore(START + 1.hours) shouldBe 0
-            repository.deleteResolvedBefore(START + 1.hours + 1.milliseconds) shouldBe 1
-            find("open").shouldNotBeNullNotification()
+            // Both were resolved at START: the later read does not extend the retention
+            repository.deleteResolvedBefore(START) shouldBe 0
+            repository.deleteResolvedBefore(cutoff) shouldBe 2
+
+            find("open")?.status shouldBe NotificationStatus.OPEN
             find("resolved").shouldBeNull()
             find("read later").shouldBeNull()
         }
 
-        "delete resolved before: an unread issue resolved exactly at the time is kept" {
+        "delete resolved before: a notification resolved exactly at the time is kept" {
             record()
             repository.resolve(CODE, KEY, ACTOR)
 
             repository.deleteResolvedBefore(START) shouldBe 0
             repository.deleteResolvedBefore(START + 1.milliseconds) shouldBe 1
         }
-    })
 
-private fun Notification?.shouldNotBeNullNotification(): Notification = checkNotNull(this) {
-    "Expected an issue, got null"
-}
+        "delete resolved before: delete the recipient rows with the notification, and only those" {
+            record(key = "gone")
+            record(key = "kept")
+            repository.resolve(CODE, "gone", ACTOR)
+
+            repository.deleteResolvedBefore(START + 1.days) shouldBe 1
+
+            // The foreign key does not cascade in the application, so the rows must be deleted explicitly
+            recipientRows() shouldBe 2
+            transaction {
+                NotificationRecipientTable.selectAll().map { it[NotificationRecipientTable.notificationId].value }
+                    .toSet()
+            } shouldBe setOf(idOf("kept"))
+        }
+
+        "delete resolved before: delete more notifications than one chunk" {
+            repeat(600) { record(key = "k$it", recipients = listOf(ADMIN_A)) }
+            repeat(600) { repository.resolve(CODE, "k$it", ACTOR) }
+
+            repository.deleteResolvedBefore(START + 1.days) shouldBe 600
+
+            recipientRows() shouldBe 0
+            transaction { NotificationTable.selectAll().count() } shouldBe 0
+        }
+    })

@@ -3,12 +3,13 @@ package no.slomic.smarthytte.notifications
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import no.slomic.smarthytte.auth.testGuest
+import no.slomic.smarthytte.guests.AppRole
+import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.utils.TestDbSetup
 import no.slomic.smarthytte.vehicletrips.jlr.MutableClock
-import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -17,6 +18,7 @@ import kotlin.time.Instant
 private val START = Instant.parse("2026-11-16T10:00:00Z")
 private const val ACTOR = "system"
 private val APPROVAL_EXPIRY = 15.minutes
+private const val ADMIN = "admin.a"
 
 class NotificationCleanupTest :
     StringSpec({
@@ -28,38 +30,43 @@ class NotificationCleanupTest :
         beforeTest {
             testDbSetup.setupDb()
             clock.current = START
+            SqliteGuestRepository().addOrUpdate(testGuest(ADMIN, role = AppRole.ADMIN))
         }
 
         afterTest { testDbSetup.teardownDb() }
 
         suspend fun record(code: NotificationCode, key: String) =
-            repository.record(code = code, key = key, message = "m", causeType = null, actor = ACTOR)
+            repository.record(code, key, message = "m", causeType = null, recipientIds = listOf(ADMIN), actor = ACTOR)
 
         suspend fun resolve(code: NotificationCode, key: String) = repository.resolve(code, key, ACTOR)
 
         suspend fun find(code: NotificationCode, key: String): Notification? = repository.findByCodeAndKey(code, key)
 
-        fun markRead(key: String, at: Instant) {
-            transaction { NotificationTable.update({ NotificationTable.issueKey eq key }) { it[readTime] = at } }
+        // The clock decides the read time, so it is set for the moment of the read and put back
+        suspend fun markRead(code: NotificationCode, key: String, at: Instant) {
+            val before = clock.current
+            clock.current = at
+            val id = checkNotNull(find(code, key)).id
+            repository.setRead(ADMIN, id, 1, true, ADMIN)
+            clock.current = before
         }
 
         fun rows(): Int = transaction { NotificationTable.selectAll().count().toInt() }
 
         val approval = NotificationCode.JLR_APPROVAL_REQUIRED
 
-        "the approval issue is resolved when it was last reported more than 15 minutes ago" {
+        "the approval notification is resolved when it was last reported more than 15 minutes ago" {
             record(approval, "JLR_APPROVAL_REQUIRED")
             clock.current = START + APPROVAL_EXPIRY + 1.seconds
 
             cleanup.cleanOnce()
 
-            val issue = checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED"))
-            issue.status shouldBe NotificationStatus.RESOLVED
-            issue.resolvedTime shouldBe START + APPROVAL_EXPIRY + 1.seconds
-            issue.version shouldBe 2
+            val notification = checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED"))
+            notification.status shouldBe NotificationStatus.RESOLVED
+            notification.resolvedTime shouldBe START + APPROVAL_EXPIRY + 1.seconds
         }
 
-        "the approval issue is kept while the owner can still approve" {
+        "the approval notification is kept while the owner can still approve" {
             record(approval, "JLR_APPROVAL_REQUIRED")
             clock.current = START + APPROVAL_EXPIRY
 
@@ -68,7 +75,7 @@ class NotificationCleanupTest :
             checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe NotificationStatus.OPEN
         }
 
-        "a new report of the approval issue restarts the 15 minutes" {
+        "a new report of the approval notification restarts the 15 minutes" {
             record(approval, "JLR_APPROVAL_REQUIRED")
             clock.current = START + 10.minutes
             record(approval, "JLR_APPROVAL_REQUIRED")
@@ -79,7 +86,7 @@ class NotificationCleanupTest :
             checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe NotificationStatus.OPEN
         }
 
-        "only the approval issue expires, other open issues stay open however old they are" {
+        "only the approval notification expires, other open notifications stay open however old they are" {
             record(NotificationCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
             record(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1")
             clock.current = START + 90.days
@@ -91,13 +98,13 @@ class NotificationCleanupTest :
             rows() shouldBe 2
         }
 
-        "a resolved issue is deleted 30 days after it was resolved, read or not" {
+        "a resolved notification is deleted 30 days after it was resolved, read or not" {
             val code = NotificationCode.PLACE_MISSING
             record(code, "unread")
             record(code, "read")
             resolve(code, "unread")
             resolve(code, "read")
-            markRead("read", START - 1.days)
+            markRead(code, "read", START - 1.days)
 
             clock.current = START + RESOLVED_RETENTION - 1.seconds
             cleanup.cleanOnce()
@@ -108,26 +115,34 @@ class NotificationCleanupTest :
             rows() shouldBe 0
         }
 
-        "a read after the resolve restarts the 30 days" {
+        "a read after the resolve does not extend the 30 days" {
             val code = NotificationCode.PLACE_MISSING
             record(code, "a")
             resolve(code, "a")
-            markRead("a", START + 10.days)
+            markRead(code, "a", START + 10.days)
 
             clock.current = START + RESOLVED_RETENTION + 1.seconds
             cleanup.cleanOnce()
-            rows() shouldBe 1
 
-            clock.current = START + 10.days + RESOLVED_RETENTION + 1.seconds
-            cleanup.cleanOnce()
             rows() shouldBe 0
         }
 
-        "an open issue is never deleted, read or not" {
+        "the recipient rows are deleted with the notification" {
+            val code = NotificationCode.PLACE_MISSING
+            record(code, "a")
+            resolve(code, "a")
+
+            clock.current = START + RESOLVED_RETENTION + 1.seconds
+            cleanup.cleanOnce()
+
+            transaction { NotificationRecipientTable.selectAll().count() } shouldBe 0
+        }
+
+        "an open notification is never deleted, read or not" {
             val code = NotificationCode.PLACE_MISSING
             record(code, "unread")
             record(code, "read")
-            markRead("read", START)
+            markRead(code, "read", START)
             clock.current = START + 365.days
 
             cleanup.cleanOnce()
@@ -135,7 +150,7 @@ class NotificationCleanupTest :
             rows() shouldBe 2
         }
 
-        "a resolved issue that came back is open and is kept" {
+        "a resolved notification that came back is open and is kept" {
             val code = NotificationCode.PLACE_MISSING
             record(code, "a")
             resolve(code, "a")

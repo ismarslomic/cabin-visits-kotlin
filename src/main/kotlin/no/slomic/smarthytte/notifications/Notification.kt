@@ -10,9 +10,10 @@ enum class NotificationStatus {
     RESOLVED,
 }
 
-/** A stored operational problem, one per [code] and [key]. */
+/** A stored notification, one per [code] and [key]: the content and lifecycle that all recipients share. */
 data class Notification(
     val id: Long,
+    val category: NotificationCategory,
     val code: NotificationCode,
     val key: String,
     val status: NotificationStatus,
@@ -22,8 +23,12 @@ data class Notification(
     val firstOccurredTime: Instant,
     val lastOccurredTime: Instant,
     val resolvedTime: Instant?,
-    val readTime: Instant?,
-    val version: Short,
 ) {
     val severity: NotificationSeverity get() = code.severity
 }
+
+/**
+ * A [notification] as one recipient sees it. [readTime] is null while it is unread. [version] is the version of the
+ * recipient row: what `PUT /api/notifications/{id}` must send back.
+ */
+data class RecipientNotification(val notification: Notification, val readTime: Instant?, val version: Short)

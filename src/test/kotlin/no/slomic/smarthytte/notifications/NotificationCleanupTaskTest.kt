@@ -33,6 +33,7 @@ private class CountingNotificationRepository : NotificationRepository {
         key: String,
         message: String,
         causeType: String?,
+        recipientIds: List<String>,
         actor: String,
     ) = error("not used")
 
@@ -40,19 +41,27 @@ private class CountingNotificationRepository : NotificationRepository {
 
     override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification? = error("not used")
 
-    override suspend fun findById(id: Long): Notification? = error("not used")
+    override suspend fun findForRecipient(guestId: String, id: Long): RecipientNotification? = error("not used")
 
-    override suspend fun list(isRead: Boolean?, status: NotificationStatus?, limit: Int): List<Notification> =
-        error("not used")
+    override suspend fun list(
+        guestId: String,
+        isRead: Boolean?,
+        status: NotificationStatus?,
+        category: NotificationCategory?,
+        limit: Int,
+    ): List<RecipientNotification> = error("not used")
 
-    override suspend fun unreadCount(): Int = error("not used")
+    override suspend fun unreadCount(guestId: String): Int = error("not used")
 
     override suspend fun setRead(
+        guestId: String,
         id: Long,
         expectedVersion: Short,
         read: Boolean,
         actor: String,
     ): NotificationReadOutcome = error("not used")
+
+    override suspend fun markAllRead(guestId: String, actor: String): Int = error("not used")
 }
 
 class NotificationCleanupTaskTest :

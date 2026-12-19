@@ -13,80 +13,98 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.openapi.describe
+import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
 import no.slomic.smarthytte.auth.UserPrincipal
-import no.slomic.smarthytte.auth.authorized
+import no.slomic.smarthytte.auth.authorizedAnyRole
 import no.slomic.smarthytte.common.ApiError
 import no.slomic.smarthytte.common.RequestBody
 import no.slomic.smarthytte.common.allPropertiesRequired
 import no.slomic.smarthytte.common.receiveJsonBody
 import no.slomic.smarthytte.common.respondApiBodyError
-import no.slomic.smarthytte.guests.AppRole
 
-private const val ISSUES_PATH = "/api/issues"
-private const val UNREAD_COUNT_PATH = "/api/issues/unread-count"
-private const val ISSUE_PATH = "/api/issues/{id}"
-private const val EXAMPLE_ISSUE_ID = 42
-private const val ISSUE_NOT_FOUND = "The issue does not exist"
+private const val NOTIFICATIONS_PATH = "/api/notifications"
+private const val UNREAD_COUNT_PATH = "/api/notifications/unread-count"
+private const val MARK_ALL_READ_PATH = "/api/notifications/mark-all-read"
+private const val NOTIFICATION_PATH = "/api/notifications/{id}"
+private const val EXAMPLE_NOTIFICATION_ID = 42
+private const val NOTIFICATION_NOT_FOUND = "The notification does not exist"
 
-/** The operational problems for the admin. The service user (MagicMirror) gets 403: the messages are not for it. */
+/**
+ * The inbox of the signed-in user. Every role may call it and sees only the notifications it is a recipient of, so the
+ * technical ones reach admins only. The service user (MagicMirror) has no guest and gets 403.
+ */
 fun Application.configureNotificationRoutes(notificationService: NotificationService) {
     routing {
-        authorized(AppRole.ADMIN) {
-            get(ISSUES_PATH) {
+        authorizedAnyRole {
+            get(NOTIFICATIONS_PATH) {
+                val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
                 val parameters = call.request.queryParameters
 
-                when (
-                    val result = notificationService.list(
-                        parameters["read"],
-                        parameters["status"],
-                        parameters["limit"],
-                    )
-                ) {
-                    is NotificationListResult.Listed -> call.respond(result.issues.map { it.toResponse() })
+                val result = notificationService.list(
+                    guestId = user.id,
+                    read = parameters["read"],
+                    status = parameters["status"],
+                    category = parameters["category"],
+                    limit = parameters["limit"],
+                )
+                when (result) {
+                    is NotificationListResult.Listed -> call.respond(result.notifications.map { it.toResponse() })
 
                     is NotificationListResult.Invalid ->
                         call.respond(HttpStatusCode.BadRequest, ApiError(ApiError.INVALID_REQUEST, result.message))
                 }
-            }.describeListIssues()
+            }.describeListNotifications()
 
             get(UNREAD_COUNT_PATH) {
-                call.respond(UnreadCountResponse(notificationService.unreadCount()))
+                val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
+                call.respond(UnreadCountResponse(notificationService.unreadCount(user.id)))
             }.describeUnreadCount()
 
-            put(ISSUE_PATH) {
-                val actor = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
+            post(MARK_ALL_READ_PATH) {
+                val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
+                call.respond(MarkAllReadResponse(notificationService.markAllRead(user.id)))
+            }.describeMarkAllRead()
+
+            put(NOTIFICATION_PATH) {
+                val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
                 val id = call.parameters["id"]?.toLongOrNull()
-                    ?: return@put call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, ISSUE_NOT_FOUND))
+                    ?: return@put call.respond(
+                        HttpStatusCode.NotFound,
+                        ApiError(ApiError.NOT_FOUND, NOTIFICATION_NOT_FOUND),
+                    )
                 val update = when (val body = call.receiveJsonBody<NotificationUpdate>()) {
                     is RequestBody.Ok -> body.value
                     else -> return@put call.respondApiBodyError(body)
                 }
 
-                when (val result = notificationService.markRead(actor.id, id, update)) {
+                when (val result = notificationService.markRead(user.id, id, update)) {
                     is NotificationUpdateResult.Updated -> call.respond(result.notification.toResponse())
 
                     NotificationUpdateResult.NotFound ->
-                        call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, ISSUE_NOT_FOUND))
+                        call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, NOTIFICATION_NOT_FOUND))
 
                     NotificationUpdateResult.VersionMismatch -> call.respond(
                         HttpStatusCode.PreconditionFailed,
-                        ApiError(ApiError.VERSION_MISMATCH, "The issue has changed since the version in the body"),
+                        ApiError(
+                            ApiError.VERSION_MISMATCH,
+                            "The notification has changed since the version in the body",
+                        ),
                     )
                 }
-            }.describeUpdateIssue()
+            }.describeUpdateNotification()
         }
     }
 }
 
-private fun Route.describeListIssues() = describe {
-    operationId = "listIssues"
-    tag("Issues")
-    summary = "List issues"
+private fun Route.describeListNotifications() = describe {
+    operationId = "listNotifications"
+    tag("Notifications")
+    summary = "List the notifications of the caller"
     parameters {
         query("read") {
-            description = "true for read issues only, false for unread issues only. Omit for both."
+            description = "true for notifications the caller has read, false for unread ones. Omit for both."
             required = false
             example = GenericElement(false)
             schema = JsonSchema(type = JsonType.BOOLEAN)
@@ -97,68 +115,97 @@ private fun Route.describeListIssues() = describe {
             example = GenericElement("OPEN")
             schema = JsonSchema(type = JsonType.STRING)
         }
+        query("category") {
+            description = "TECHNICAL or FUNCTIONAL. Omit for both."
+            required = false
+            example = GenericElement("TECHNICAL")
+            schema = JsonSchema(type = JsonType.STRING)
+        }
         query("limit") {
-            description =
-                "The most issues to return, from 1 to $MAX_NOTIFICATION_LIMIT. Default $DEFAULT_NOTIFICATION_LIMIT."
+            description = "The most notifications to return, from 1 to $MAX_NOTIFICATION_LIMIT. " +
+                "Default $DEFAULT_NOTIFICATION_LIMIT."
             required = false
             example = GenericElement(DEFAULT_NOTIFICATION_LIMIT)
             schema = JsonSchema(type = JsonType.INTEGER)
         }
     }
-    description = "Admin only. The operational problems that the application reported, with the latest " +
-        "occurrence first (lastOccurredTime, then id, both descending). A problem is one issue that counts its " +
-        "occurrences, and a resolved problem that comes back becomes OPEN and unread again. Resolved issues are " +
-        "deleted 30 days after they were resolved or read, whichever is later. The service user gets 403. Errors " +
+    description = "The notifications that the caller is a recipient of, with the latest occurrence first " +
+        "(lastOccurredTime, then id, both descending). Every role may call it. The recipients are fixed when a " +
+        "notification is created: a TECHNICAL notification (an operational problem) reaches the admins only. " +
+        "A problem is one notification that counts its occurrences, and a resolved problem that comes back becomes " +
+        "OPEN and unread again. readTime and version are the caller's own. For a FUNCTIONAL notification status is " +
+        "always OPEN, occurrenceCount 1 and causeType null. A resolved TECHNICAL notification is deleted 30 days " +
+        "after it was resolved, a FUNCTIONAL one 30 days after it was created. The service user gets 403. Errors " +
         "are JSON with a code and a message."
     responses {
-        HttpStatusCode.OK { description = "The issues that match the filters, as a plain list." }
-        HttpStatusCode.BadRequest { description = "read, status or limit is not valid." }
+        HttpStatusCode.OK { description = "The notifications that match the filters, as a plain list." }
+        HttpStatusCode.BadRequest { description = "read, status, category or limit is not valid." }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
-        HttpStatusCode.Forbidden { description = "The caller is not an admin, or is the service user." }
+        HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
     }
 }
 
 private fun Route.describeUnreadCount() = describe {
-    operationId = "countUnreadIssues"
-    tag("Issues")
-    summary = "Count unread issues"
-    description = "Admin only. The number of issues that are not resolved and not read, for a badge in the " +
-        "application. A resolved issue is not counted, even when it is unread. The service user gets 403."
+    operationId = "countUnreadNotifications"
+    tag("Notifications")
+    summary = "Count the unread notifications of the caller"
+    description = "The number of notifications of the caller that are not resolved and not read, for a badge in the " +
+        "application. A resolved notification is not counted, even when it is unread. The service user gets 403."
     responses {
-        HttpStatusCode.OK { description = "The number of unread issues that are not resolved." }
+        HttpStatusCode.OK { description = "The number of unread notifications that are not resolved." }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
-        HttpStatusCode.Forbidden { description = "The caller is not an admin, or is the service user." }
+        HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
     }
 }
 
-private fun Route.describeUpdateIssue() = describe {
-    operationId = "updateIssue"
-    tag("Issues")
+private fun Route.describeMarkAllRead() = describe {
+    operationId = "markAllNotificationsRead"
+    tag("Notifications")
+    summary = "Mark all notifications of the caller as read"
+    description = "Marks every unread notification of the caller as read, resolved ones too, and answers how many " +
+        "changed. It has no body and no version: it is an idempotent bulk action, a deliberate exception to the " +
+        "PUT with version rule of the other write routes. A second call changes nothing and answers 0. The " +
+        "service user gets 403."
+    responses {
+        HttpStatusCode.OK { description = "The number of notifications that were unread and are now read." }
+        HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
+        HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
+        HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
+    }
+}
+
+private fun Route.describeUpdateNotification() = describe {
+    operationId = "updateNotification"
+    tag("Notifications")
     parameters {
         path("id") {
-            description = "Identifier of the issue, from GET /api/issues."
-            example = GenericElement(EXAMPLE_ISSUE_ID)
+            description = "Identifier of the notification, from GET /api/notifications."
+            example = GenericElement(EXAMPLE_NOTIFICATION_ID)
             schema = JsonSchema(type = JsonType.INTEGER)
         }
     }
-    summary = "Mark an issue as read or unread"
-    description = "Admin only. A full replace: the body must carry the version the client read and read. " +
-        "Marking an issue the way it already is changes nothing and keeps the version. Any issue can be marked, " +
-        "also a resolved one. Errors are JSON with a code and a message."
+    summary = "Mark a notification as read or unread"
+    description = "A full replace of the caller's read state: the body must carry the version the client read and " +
+        "read. The version is the one of the caller's own read state. Marking a notification the way it already is " +
+        "changes nothing and keeps the version. Any notification of the caller can be marked, also a resolved one. " +
+        "A notification that does not exist, or that the caller is not a recipient of, is 404. Errors are JSON " +
+        "with a code and a message."
     requestBody {
         description = "The version the client read and the wanted read state."
         required = true
         schema = jsonSchema<NotificationUpdate>().allPropertiesRequired()
     }
     responses {
-        HttpStatusCode.OK { description = "The updated issue." }
+        HttpStatusCode.OK { description = "The updated notification." }
         HttpStatusCode.BadRequest { description = "The body is not valid JSON, or the version or read is missing." }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
-        HttpStatusCode.Forbidden { description = "The caller is not an admin, or is the service user." }
-        HttpStatusCode.NotFound { description = "The issue does not exist." }
-        HttpStatusCode.PreconditionFailed { description = "The issue has changed since the version in the body." }
+        HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
+        HttpStatusCode.NotFound { description = "The notification does not exist, or the caller is not a recipient." }
+        HttpStatusCode.PreconditionFailed {
+            description = "The caller's read state has changed since the version in the body."
+        }
         HttpStatusCode.PayloadTooLarge { description = "The request body is larger than 64 KB." }
         HttpStatusCode.UnsupportedMediaType { description = "The Content-Type is not application/json." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }

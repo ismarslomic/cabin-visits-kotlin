@@ -5,8 +5,12 @@ import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
+import no.slomic.smarthytte.guests.AppRole
+import no.slomic.smarthytte.guests.GuestQueryService
 import kotlin.time.Instant
 
 private class FakeNotificationRepository : NotificationRepository {
@@ -15,6 +19,7 @@ private class FakeNotificationRepository : NotificationRepository {
         val key: String,
         val message: String,
         val causeType: String?,
+        val recipientIds: List<String>,
         val actor: String,
     )
 
@@ -28,10 +33,11 @@ private class FakeNotificationRepository : NotificationRepository {
         key: String,
         message: String,
         causeType: String?,
+        recipientIds: List<String>,
         actor: String,
     ) {
         failure?.let { throw it }
-        recorded += Recorded(code, key, message, causeType, actor)
+        recorded += Recorded(code, key, message, causeType, recipientIds, actor)
     }
 
     override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean {
@@ -40,22 +46,30 @@ private class FakeNotificationRepository : NotificationRepository {
         return open
     }
 
+    // The notifier does not use the inbox side of the repository
     override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification? = null
 
-    // The reporter does not use the admin API of the repository
-    override suspend fun findById(id: Long): Notification = error("not used")
+    override suspend fun findForRecipient(guestId: String, id: Long): RecipientNotification = error("not used")
 
-    override suspend fun list(isRead: Boolean?, status: NotificationStatus?, limit: Int): List<Notification> =
-        error("not used")
+    override suspend fun list(
+        guestId: String,
+        isRead: Boolean?,
+        status: NotificationStatus?,
+        category: NotificationCategory?,
+        limit: Int,
+    ): List<RecipientNotification> = error("not used")
 
-    override suspend fun unreadCount(): Int = error("not used")
+    override suspend fun unreadCount(guestId: String): Int = error("not used")
 
     override suspend fun setRead(
+        guestId: String,
         id: Long,
         expectedVersion: Short,
         read: Boolean,
         actor: String,
     ): NotificationReadOutcome = error("not used")
+
+    override suspend fun markAllRead(guestId: String, actor: String): Int = error("not used")
 
     override suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int =
         error("not used")
@@ -67,7 +81,9 @@ class PersistingTechnicalNotifierTest :
     ShouldSpec({
         val logging = RecordingTechnicalNotifier()
         val repository = FakeNotificationRepository()
-        val reporter = PersistingTechnicalNotifier(logging = logging, repository = repository)
+        val guests = mockk<GuestQueryService>()
+        val reporter =
+            PersistingTechnicalNotifier(logging = logging, repository = repository, guestQueryService = guests)
 
         beforeTest {
             logging.reports.clear()
@@ -76,6 +92,7 @@ class PersistingTechnicalNotifierTest :
             repository.resolveCalls.clear()
             repository.open = true
             repository.failure = null
+            coEvery { guests.guestIdsWithRole(AppRole.ADMIN) } returns listOf("admin.a", "admin.b")
         }
 
         context("report") {
@@ -92,6 +109,7 @@ class PersistingTechnicalNotifierTest :
                     key = "FETCH_FAILED",
                     message = "failed",
                     causeType = "IllegalStateException",
+                    recipientIds = listOf("admin.a", "admin.b"),
                     actor = SYSTEM_ACTOR,
                 )
             }
@@ -102,7 +120,24 @@ class PersistingTechnicalNotifierTest :
                 repository.recorded.single().causeType shouldBe null
             }
 
-            should("not throw when storing fails, and still have logged the issue") {
+            should("store the notification for the admins at that time") {
+                coEvery { guests.guestIdsWithRole(AppRole.ADMIN) } returns listOf("admin.c")
+
+                reporter.report(NotificationCode.PLACE_MISSING, key = "PLACE_MISSING:1", message = "ingen by")
+
+                repository.recorded.single().recipientIds shouldBe listOf("admin.c")
+            }
+
+            should("not throw when looking up the admins fails, and still have logged the problem") {
+                coEvery { guests.guestIdsWithRole(AppRole.ADMIN) } throws IllegalStateException("database is locked")
+
+                reporter.report(NotificationCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "avvist")
+
+                logging.reports.size shouldBe 1
+                repository.recorded shouldBe emptyList()
+            }
+
+            should("not throw when storing fails, and still have logged the problem") {
                 repository.failure = IllegalStateException("database is locked")
 
                 reporter.report(NotificationCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "rejected")
@@ -127,7 +162,7 @@ class PersistingTechnicalNotifierTest :
                 repository.resolveCalls shouldContainExactly listOf(NotificationCode.PLACE_MISSING to "PLACE_MISSING:1")
             }
 
-            should("not fail when there is no open issue") {
+            should("not fail when there is no open notification") {
                 repository.open = false
 
                 reporter.resolve(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED")

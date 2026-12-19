@@ -8,6 +8,10 @@ package no.slomic.smarthytte.guests
 class GuestQueryService(private val guestRepository: GuestRepository) {
     suspend fun allGuests(): List<Guest> = guestRepository.allGuests()
 
+    /** The ids of the guests with the [role]. */
+    suspend fun guestIdsWithRole(role: AppRole): List<String> =
+        guestRepository.allGuests().filter { it.role == role }.map { it.id }
+
     /** The guests with the [email], ignoring case and surrounding whitespace. */
     suspend fun guestsByEmail(email: String): List<Guest> = guestRepository.guestsByEmail(email)
 }

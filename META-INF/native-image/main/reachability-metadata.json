@@ -3655,6 +3655,26 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.notifications.MarkAllReadResponse",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.notifications.MarkAllReadResponse$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.notifications.MarkAllReadResponse$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.notifications.NotificationResponse",
       "fields": [
         {
@@ -6595,6 +6615,9 @@
     },
     {
       "glob": "db/migration/V1.14__ski_ride_stats.sql"
+    },
+    {
+      "glob": "db/migration/V1.15__notification.sql"
     },
     {
       "glob": "db/migration/V1.1__new_table_reservation_vehicle_trip.sql"

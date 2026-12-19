@@ -7,7 +7,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 
-/** A RESOLVED issue is kept this long after the later of its resolve time and its read time. */
+/** A RESOLVED technical notification is kept this long after it was resolved. A read does not extend it. */
 internal val RESOLVED_RETENTION = 30.days
 
 private val defaultLogger: Logger = KtorSimpleLogger("no.slomic.smarthytte.notifications.NotificationCleanup")
@@ -17,8 +17,8 @@ private val defaultLogger: Logger = KtorSimpleLogger("no.slomic.smarthytte.notif
  * owner has to approve a JLR device login:
  * 1. Resolves `JLR_APPROVAL_REQUIRED` when it was last reported more than [approvalExpiry] ago. `JlrAuthService`
  *    resolves it when the login ends, this is the fallback for a login that was cut off (for example by a restart).
- * 2. Deletes RESOLVED issues [RESOLVED_RETENTION] after the later of `resolvedTime` and `readTime`, read or not. An
- *    OPEN issue is never deleted.
+ * 2. Deletes RESOLVED technical notifications [RESOLVED_RETENTION] after `resolvedTime`, read or not. An OPEN one is
+ *    never deleted.
  */
 class NotificationCleanup(
     private val repository: NotificationRepository,
@@ -35,6 +35,6 @@ class NotificationCleanup(
         )
         val deleted = repository.deleteResolvedBefore(cutoff = now - RESOLVED_RETENTION)
 
-        if (expired > 0 || deleted > 0) logger.info("Issue cleanup: resolvedExpired=$expired deleted=$deleted")
+        if (expired > 0 || deleted > 0) logger.info("Notification cleanup: resolvedExpired=$expired deleted=$deleted")
     }
 }

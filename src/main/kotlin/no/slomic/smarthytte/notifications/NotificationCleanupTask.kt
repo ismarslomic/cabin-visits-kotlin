@@ -26,12 +26,12 @@ fun Application.startNotificationCleanup(
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     monitor.subscribe(ApplicationStopping) {
-        log.info("Stopping the issue cleanup task since Application is stopping.")
+        log.info("Stopping the notification cleanup task since Application is stopping.")
         scope.cancel()
     }
     scope.launch {
         while (isActive) {
-            runCatchingLogged("Issue cleanup") { cleanup.cleanOnce() }
+            runCatchingLogged("Notification cleanup") { cleanup.cleanOnce() }
             delay(interval)
         }
     }

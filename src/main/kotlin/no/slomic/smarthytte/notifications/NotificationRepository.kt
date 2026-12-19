@@ -6,44 +6,75 @@ import kotlin.time.Instant
 sealed interface NotificationReadOutcome {
     data object Updated : NotificationReadOutcome
 
-    /** The issue already had the wanted read state, so nothing changed and the version stays. */
+    /** The recipient already had the wanted read state, so nothing changed and the version stays. */
     data object Unchanged : NotificationReadOutcome
+
+    /** There is no such notification, or the guest is not a recipient of it. */
     data object NotFound : NotificationReadOutcome
     data object VersionMismatch : NotificationReadOutcome
 }
 
 interface NotificationRepository {
     /**
-     * Stores an occurrence of the problem. A new problem is inserted as OPEN. A repeat of an OPEN issue only updates
-     * the message and the count and keeps `readTime`. A repeat of a RESOLVED issue reopens it as unread.
+     * Stores an occurrence of a technical problem for the guests in [recipientIds]. A new problem is inserted as OPEN
+     * with one recipient row for each of them. A repeat of an OPEN notification only updates the message and the count
+     * and keeps every read state and recipient. A repeat of a RESOLVED one reopens it and makes it unread for the
+     * existing recipients, it adds none.
      */
-    suspend fun record(code: NotificationCode, key: String, message: String, causeType: String?, actor: String)
+    suspend fun record(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        causeType: String?,
+        recipientIds: List<String>,
+        actor: String,
+    )
 
-    /** Resolves the OPEN issue of [code] and [key]. Returns false when there is none, which is the normal case. */
+    /** Resolves the OPEN notification of [code] and [key]. Returns false when there is none, the normal case. */
     suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean
 
+    /** The shared part of the notification, whoever the recipients are. */
     suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification?
 
-    suspend fun findById(id: Long): Notification?
-
-    /** The issues that match the filters (null means any), the latest occurrence first, at most [limit]. */
-    suspend fun list(isRead: Boolean?, status: NotificationStatus?, limit: Int): List<Notification>
-
-    /** The OPEN issues that are not read. */
-    suspend fun unreadCount(): Int
+    /** The notification as [guestId] sees it, or null when it does not exist or the guest is not a recipient. */
+    suspend fun findForRecipient(guestId: String, id: Long): RecipientNotification?
 
     /**
-     * Marks the issue as read or unread if [expectedVersion] is its version. A change of the read state bumps the
-     * version, a request for the state it already has does not.
+     * The notifications of [guestId] that match the filters (null means any), the latest occurrence first, at most
+     * [limit]. [isRead] is the read state of the guest.
      */
-    suspend fun setRead(id: Long, expectedVersion: Short, read: Boolean, actor: String): NotificationReadOutcome
+    suspend fun list(
+        guestId: String,
+        isRead: Boolean?,
+        status: NotificationStatus?,
+        category: NotificationCategory?,
+        limit: Int,
+    ): List<RecipientNotification>
 
-    /** Resolves the OPEN issues of [code] whose latest occurrence is before [occurredBefore]. Returns how many. */
+    /** The notifications of [guestId] that are unread and not RESOLVED. */
+    suspend fun unreadCount(guestId: String): Int
+
+    /**
+     * Marks the notification as read or unread for [guestId] if [expectedVersion] is the version of its recipient row.
+     * A change of the read state bumps that version, a request for the state it already has does not.
+     */
+    suspend fun setRead(
+        guestId: String,
+        id: Long,
+        expectedVersion: Short,
+        read: Boolean,
+        actor: String,
+    ): NotificationReadOutcome
+
+    /** Marks every unread notification of [guestId] as read, RESOLVED ones too. Returns how many changed. */
+    suspend fun markAllRead(guestId: String, actor: String): Int
+
+    /** Resolves the OPEN notifications of [code] last reported before [occurredBefore]. Returns how many. */
     suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int
 
     /**
-     * Deletes the RESOLVED issues whose resolve time and read time are both before [cutoff], that is, the later of the
-     * two is before it. An OPEN issue is never deleted. Returns how many.
+     * Deletes the RESOLVED technical notifications whose resolve time is before [cutoff], with their recipient rows.
+     * A read does not extend it. An OPEN notification is never deleted. Returns how many.
      */
     suspend fun deleteResolvedBefore(cutoff: Instant): Int
 }

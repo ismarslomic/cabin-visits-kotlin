@@ -1509,19 +1509,19 @@
         ]
       }
     },
-    "/api/issues": {
+    "/api/notifications": {
       "get": {
-        "operationId": "listIssues",
+        "operationId": "listNotifications",
         "tags": [
-          "Issues"
+          "Notifications"
         ],
-        "summary": "List issues",
-        "description": "Admin only. The operational problems that the application reported, with the latest occurrence first (lastOccurredTime, then id, both descending). A problem is one issue that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. Resolved issues are deleted 30 days after they were resolved or read, whichever is later. The service user gets 403. Errors are JSON with a code and a message.",
+        "summary": "List the notifications of the caller",
+        "description": "The notifications that the caller is a recipient of, with the latest occurrence first (lastOccurredTime, then id, both descending). Every role may call it. The recipients are fixed when a notification is created: a TECHNICAL notification (an operational problem) reaches the admins only. A problem is one notification that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. readTime and version are the caller's own. For a FUNCTIONAL notification status is always OPEN, occurrenceCount 1 and causeType null. A resolved TECHNICAL notification is deleted 30 days after it was resolved, a FUNCTIONAL one 30 days after it was created. The service user gets 403. Errors are JSON with a code and a message.",
         "parameters": [
           {
             "name": "read",
             "in": "query",
-            "description": "true for read issues only, false for unread issues only. Omit for both.",
+            "description": "true for notifications the caller has read, false for unread ones. Omit for both.",
             "schema": {
               "type": "boolean"
             },
@@ -1537,9 +1537,18 @@
             "example": "OPEN"
           },
           {
+            "name": "category",
+            "in": "query",
+            "description": "TECHNICAL or FUNCTIONAL. Omit for both.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "TECHNICAL"
+          },
+          {
             "name": "limit",
             "in": "query",
-            "description": "The most issues to return, from 1 to 500. Default 100.",
+            "description": "The most notifications to return, from 1 to 500. Default 100.",
             "schema": {
               "type": "integer"
             },
@@ -1548,7 +1557,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The issues that match the filters, as a plain list.",
+            "description": "The notifications that match the filters, as a plain list.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1561,7 +1570,7 @@
             }
           },
           "400": {
-            "description": "read, status or limit is not valid.",
+            "description": "read, status, category or limit is not valid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1574,7 +1583,7 @@
             "description": "The Cloudflare Access token is missing or invalid."
           },
           "403": {
-            "description": "The caller is not an admin, or is the service user."
+            "description": "The caller has no role, or is the service user."
           },
           "503": {
             "description": "Cloudflare Access is not configured for the application."
@@ -1590,17 +1599,17 @@
         ]
       }
     },
-    "/api/issues/unread-count": {
+    "/api/notifications/unread-count": {
       "get": {
-        "operationId": "countUnreadIssues",
+        "operationId": "countUnreadNotifications",
         "tags": [
-          "Issues"
+          "Notifications"
         ],
-        "summary": "Count unread issues",
-        "description": "Admin only. The number of issues that are not resolved and not read, for a badge in the application. A resolved issue is not counted, even when it is unread. The service user gets 403.",
+        "summary": "Count the unread notifications of the caller",
+        "description": "The number of notifications of the caller that are not resolved and not read, for a badge in the application. A resolved notification is not counted, even when it is unread. The service user gets 403.",
         "responses": {
           "200": {
-            "description": "The number of unread issues that are not resolved.",
+            "description": "The number of unread notifications that are not resolved.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1613,7 +1622,7 @@
             "description": "The Cloudflare Access token is missing or invalid."
           },
           "403": {
-            "description": "The caller is not an admin, or is the service user."
+            "description": "The caller has no role, or is the service user."
           },
           "503": {
             "description": "Cloudflare Access is not configured for the application."
@@ -1629,19 +1638,58 @@
         ]
       }
     },
-    "/api/issues/{id}": {
-      "put": {
-        "operationId": "updateIssue",
+    "/api/notifications/mark-all-read": {
+      "post": {
+        "operationId": "markAllNotificationsRead",
         "tags": [
-          "Issues"
+          "Notifications"
         ],
-        "summary": "Mark an issue as read or unread",
-        "description": "Admin only. A full replace: the body must carry the version the client read and read. Marking an issue the way it already is changes nothing and keeps the version. Any issue can be marked, also a resolved one. Errors are JSON with a code and a message.",
+        "summary": "Mark all notifications of the caller as read",
+        "description": "Marks every unread notification of the caller as read, resolved ones too, and answers how many changed. It has no body and no version: it is an idempotent bulk action, a deliberate exception to the PUT with version rule of the other write routes. A second call changes nothing and answers 0. The service user gets 403.",
+        "responses": {
+          "200": {
+            "description": "The number of notifications that were unread and are now read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkAllReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The Cloudflare Access token is missing or invalid."
+          },
+          "403": {
+            "description": "The caller has no role, or is the service user."
+          },
+          "503": {
+            "description": "Cloudflare Access is not configured for the application."
+          }
+        },
+        "security": [
+          {
+            "cloudflare-access": []
+          },
+          {
+            "api-key": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/{id}": {
+      "put": {
+        "operationId": "updateNotification",
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Mark a notification as read or unread",
+        "description": "A full replace of the caller's read state: the body must carry the version the client read and read. The version is the one of the caller's own read state. Marking a notification the way it already is changes nothing and keeps the version. Any notification of the caller can be marked, also a resolved one. A notification that does not exist, or that the caller is not a recipient of, is 404. Errors are JSON with a code and a message.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "Identifier of the issue, from GET /api/issues.",
+            "description": "Identifier of the notification, from GET /api/notifications.",
             "required": true,
             "schema": {
               "type": "integer"
@@ -1662,7 +1710,7 @@
         },
         "responses": {
           "404": {
-            "description": "The issue does not exist.",
+            "description": "The notification does not exist, or the caller is not a recipient.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1702,7 +1750,7 @@
             }
           },
           "200": {
-            "description": "The updated issue.",
+            "description": "The updated notification.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1712,7 +1760,7 @@
             }
           },
           "412": {
-            "description": "The issue has changed since the version in the body.",
+            "description": "The caller's read state has changed since the version in the body.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1725,7 +1773,7 @@
             "description": "The Cloudflare Access token is missing or invalid."
           },
           "403": {
-            "description": "The caller is not an admin, or is the service user."
+            "description": "The caller has no role, or is the service user."
           },
           "503": {
             "description": "Cloudflare Access is not configured for the application."
@@ -5221,6 +5269,7 @@
         "title": "NotificationResponse",
         "required": [
           "id",
+          "category",
           "code",
           "key",
           "severity",
@@ -5229,18 +5278,26 @@
           "occurrenceCount",
           "firstOccurredTime",
           "lastOccurredTime",
-          "read",
           "version"
         ],
         "properties": {
           "id": {
             "type": "integer",
-            "description": "Identifier of the issue. Use it in PUT /api/issues/{id}.",
+            "description": "Identifier of the notification. Use it in PUT /api/notifications/{id}.",
             "example": 42
+          },
+          "category": {
+            "type": "string",
+            "description": "TECHNICAL for an operational problem, which only admins get, or FUNCTIONAL for a message to people.",
+            "example": "TECHNICAL",
+            "enum": [
+              "TECHNICAL",
+              "FUNCTIONAL"
+            ]
           },
           "code": {
             "type": "string",
-            "description": "Stable code of the problem, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
+            "description": "Stable code of the notification, for example JLR_APPROVAL_REQUIRED, JLR_AUTH_FAILED, JLR_REQUEST_FAILED, PLACE_LOOKUP_FAILED, PLACE_MISSING, FETCH_FAILED, CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE, CALENDAR_OUTBOX_STUCK, SENSOR_FETCH_FAILED, CHECK_IN_OUT_FAILED, SKI_RIDE_STATS_AUTH_FAILED, SKI_RIDE_STATS_REQUEST_FAILED, SKI_RIDE_STATS_FETCH_FAILED or SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
             "example": "PLACE_MISSING",
             "enum": [
               "JLR_APPROVAL_REQUIRED",
@@ -5263,7 +5320,7 @@
           },
           "key": {
             "type": "string",
-            "description": "What the problem is about, unique together with the code: for example PLACE_MISSING:<tripId> or a reservation id. Use it to link to the object.",
+            "description": "What the notification is about, unique together with the code: for example PLACE_MISSING:<tripId> or a reservation id. Use it to link to the object.",
             "example": "PLACE_MISSING:1767225600000"
           },
           "severity": {
@@ -5277,7 +5334,7 @@
           },
           "status": {
             "type": "string",
-            "description": "OPEN while the problem is there (or came back), RESOLVED when the code that reported it saw it was gone.",
+            "description": "OPEN while the problem is there (or came back), RESOLVED when the code that reported it saw it was gone. Always OPEN for a FUNCTIONAL notification.",
             "example": "OPEN",
             "enum": [
               "OPEN",
@@ -5286,25 +5343,25 @@
           },
           "message": {
             "type": "string",
-            "description": "English description of the latest occurrence. Never holds a response body, a URL, a token or a key. The one exception is the JLR device login, which holds the approval link and code.",
-            "example": "The trip 1767225600000 has no start city"
+            "description": "Norwegian description of the latest occurrence. Never holds a response body, a URL, a token or a key. The one exception is the JLR device login, which holds the approval link and code.",
+            "example": "Turen 1767225600000 mangler startby"
           },
           "causeType": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The type of the exception behind the latest occurrence, or null if there was none.",
+            "description": "The type of the exception behind the latest occurrence, or null if there was none. Always null for a FUNCTIONAL notification.",
             "example": "JlrRequestException"
           },
           "occurrenceCount": {
             "type": "integer",
-            "description": "How many times the problem has been reported, since it was first reported.",
+            "description": "How many times the problem has been reported, since it was first reported. Always 1 for a FUNCTIONAL notification.",
             "example": 3
           },
           "firstOccurredTime": {
             "type": "string",
-            "description": "When the problem was first reported (UTC).",
+            "description": "When the notification was first created (UTC).",
             "example": "2026-07-10T16:00:00Z",
             "format": "date-time"
           },
@@ -5323,23 +5380,18 @@
             "example": "2026-07-11T08:00:00Z",
             "format": "date-time"
           },
-          "read": {
-            "type": "boolean",
-            "description": "True when an admin has marked the issue as read, false when it is unread. Same as readTime being set. It is independent of status: a RESOLVED issue can be unread, but only OPEN unread issues are counted by GET /api/issues/unread-count.",
-            "example": true
-          },
           "readTime": {
             "type": [
               "string",
               "null"
             ],
-            "description": "When an admin marked the issue as read (UTC), or null if it is unread.",
+            "description": "When the caller marked the notification as read (UTC), or null if it is unread. It is independent of status: a RESOLVED notification can be unread, but only OPEN unread ones are counted by GET /api/notifications/unread-count.",
             "example": "2026-07-10T19:00:00Z",
             "format": "date-time"
           },
           "version": {
             "type": "integer",
-            "description": "The version of the issue. Send it back unchanged in PUT /api/issues/{id}, an outdated version gives 412.",
+            "description": "The version of the caller's read state. Send it back unchanged in PUT /api/notifications/{id}, an outdated version gives 412.",
             "example": 2
           }
         }
@@ -5353,8 +5405,22 @@
         "properties": {
           "count": {
             "type": "integer",
-            "description": "The number of issues that are not resolved and not read.",
+            "description": "The number of notifications of the caller that are not resolved and not read.",
             "example": 2
+          }
+        }
+      },
+      "MarkAllReadResponse": {
+        "type": "object",
+        "title": "MarkAllReadResponse",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "The number of notifications that were unread and are now marked as read.",
+            "example": 3
           }
         }
       },
@@ -5368,12 +5434,12 @@
         "properties": {
           "version": {
             "type": "integer",
-            "description": "The version of the issue that the client read, from GET /api/issues. An outdated version gives 412.",
+            "description": "The version of the caller's read state that the client read, from GET /api/notifications. An outdated version gives 412.",
             "example": 2
           },
           "read": {
             "type": "boolean",
-            "description": "True marks the issue as read, false marks it as unread.",
+            "description": "True marks the notification as read, false marks it as unread.",
             "example": true
           }
         }

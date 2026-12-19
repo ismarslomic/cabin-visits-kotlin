@@ -5,7 +5,7 @@ import io.ktor.util.logging.Logger
 
 private val defaultLogger: Logger = KtorSimpleLogger("no.slomic.smarthytte.notifications.LoggingTechnicalNotifier")
 
-/** Writes each issue as `[CODE] key=... message` at the severity level of the code. */
+/** Writes each problem as `[CODE] key=... message` at the severity level of the code. */
 class LoggingTechnicalNotifier(private val logger: Logger = defaultLogger) : TechnicalNotifier {
     override suspend fun report(code: NotificationCode, key: String, message: String, cause: Throwable?) {
         val line = "[${code.name}] key=$key $message"
