@@ -16,8 +16,8 @@ import io.mockk.mockkObject
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.properties.CheckInProperties
 import no.slomic.smarthytte.properties.InfluxDbProperties
 import no.slomic.smarthytte.properties.InfluxDbPropertiesHolder
@@ -78,7 +78,7 @@ class CheckInOutSensorServiceTest :
         lateinit var checkInOutSensorRepository: CheckInOutSensorRepository
         lateinit var checkInOutSensorService: CheckInOutSensorService
         lateinit var mockQueryApi: QueryKotlinApi
-        val reporter = RecordingIssueReporter()
+        val reporter = RecordingTechnicalNotifier()
 
         beforeEach {
             reporter.reports.clear()
@@ -89,7 +89,7 @@ class CheckInOutSensorServiceTest :
                 checkInOutSensorRepository = checkInOutSensorRepository,
                 influxDbPropertiesHolder = influxDbPropertiesHolder,
                 syncCheckpointService = syncCheckpointService,
-                issueReporter = reporter,
+                technicalNotifier = reporter,
             )
 
             val mockClient: InfluxDBClientKotlin = mockk<InfluxDBClientKotlin>(relaxed = true)
@@ -185,7 +185,7 @@ class CheckInOutSensorServiceTest :
                     ),
                 ),
                 syncCheckpointService = syncCheckpointService,
-                issueReporter = reporter,
+                technicalNotifier = reporter,
             )
 
             disabledService.fetchCheckInOut()
@@ -201,7 +201,7 @@ class CheckInOutSensorServiceTest :
 
             checkInOutSensorService.fetchCheckInOut()
 
-            reporter.resolved shouldBe listOf(IssueCode.SENSOR_FETCH_FAILED to "sensor")
+            reporter.resolved shouldBe listOf(NotificationCode.SENSOR_FETCH_FAILED to "sensor")
             reporter.reports.shouldBeEmpty()
         }
 
@@ -220,7 +220,7 @@ class CheckInOutSensorServiceTest :
             checkInOutSensorService.fetchCheckInOut()
 
             val report = reporter.reports.single()
-            report.code shouldBe IssueCode.SENSOR_FETCH_FAILED
+            report.code shouldBe NotificationCode.SENSOR_FETCH_FAILED
             report.key shouldBe "sensor"
             report.message shouldBe "Could not fetch and store the check in/out sensor data"
             report.cause?.let { it::class.simpleName } shouldBe "IllegalStateException"

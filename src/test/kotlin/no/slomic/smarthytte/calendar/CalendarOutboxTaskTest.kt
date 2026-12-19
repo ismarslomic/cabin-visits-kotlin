@@ -7,8 +7,8 @@ import io.ktor.server.testing.testApplication
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.reservations.ReservationSystemService
 import no.slomic.smarthytte.reservations.SqliteReservationRepository
 import no.slomic.smarthytte.utils.REQUIRED_APP_ENV
@@ -17,7 +17,7 @@ import no.slomic.smarthytte.utils.withTestEnvironment
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-private val STUCK = IssueCode.CALENDAR_OUTBOX_STUCK to "outbox"
+private val STUCK = NotificationCode.CALENDAR_OUTBOX_STUCK to "outbox"
 
 // Whole seconds are the smallest interval
 private val DRAIN_EVERY_SECOND = mapOf("CALENDAR_OUTBOX_DRAIN_INTERVAL_SECONDS" to "1")
@@ -30,7 +30,7 @@ class CalendarOutboxTaskTest :
         afterTest { testDbSetup.teardownDb() }
 
         "the task drains at once and again after the interval, publishes the metrics and stops with the application" {
-            val reporter = RecordingIssueReporter()
+            val reporter = RecordingTechnicalNotifier()
             val registry = SimpleMeterRegistry()
 
             // The properties are read when the task starts, the Google client only on the first push

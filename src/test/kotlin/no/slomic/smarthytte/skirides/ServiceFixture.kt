@@ -1,7 +1,7 @@
 package no.slomic.smarthytte.skirides
 
 import kotlinx.datetime.LocalDate
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.sync.checkpoint.SqliteSyncCheckpointRepository
 import no.slomic.smarthytte.sync.checkpoint.SyncCheckpointService
 import kotlin.time.Duration
@@ -15,7 +15,7 @@ internal class ServiceFixture(
 ) {
     val server = FakeSkiRideServer()
     val clock = TestClock(Instant.parse(now))
-    val reporter = RecordingIssueReporter()
+    val reporter = RecordingTechnicalNotifier()
     val pauses = mutableListOf<Duration>()
     val seasonRepository = SqliteSkiRideSeasonRepository()
     val checkpoints = SyncCheckpointService(SqliteSyncCheckpointRepository())
@@ -32,7 +32,7 @@ internal class ServiceFixture(
         dayStatRepository = dayRepository,
         seasonRepository = seasonRepository,
         syncCheckpointService = checkpoints,
-        issueReporter = reporter,
+        technicalNotifier = reporter,
         settings = settings,
     )
 

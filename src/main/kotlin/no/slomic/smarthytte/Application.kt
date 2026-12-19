@@ -34,13 +34,13 @@ import no.slomic.smarthytte.guests.GuestQueryService
 import no.slomic.smarthytte.guests.GuestRepository
 import no.slomic.smarthytte.guests.SqliteGuestRepository
 import no.slomic.smarthytte.guests.configureGuestRoutes
-import no.slomic.smarthytte.issues.IssueReporter
-import no.slomic.smarthytte.issues.IssueService
-import no.slomic.smarthytte.issues.LoggingIssueReporter
-import no.slomic.smarthytte.issues.PersistingIssueReporter
-import no.slomic.smarthytte.issues.SqliteIssueRepository
-import no.slomic.smarthytte.issues.configureIssueRoutes
-import no.slomic.smarthytte.issues.startIssueCleanup
+import no.slomic.smarthytte.notifications.LoggingTechnicalNotifier
+import no.slomic.smarthytte.notifications.NotificationService
+import no.slomic.smarthytte.notifications.PersistingTechnicalNotifier
+import no.slomic.smarthytte.notifications.SqliteNotificationRepository
+import no.slomic.smarthytte.notifications.TechnicalNotifier
+import no.slomic.smarthytte.notifications.configureNotificationRoutes
+import no.slomic.smarthytte.notifications.startNotificationCleanup
 import no.slomic.smarthytte.plugins.HttpClientProvider
 import no.slomic.smarthytte.plugins.configureDatabases
 import no.slomic.smarthytte.plugins.configureMonitoring
@@ -125,7 +125,7 @@ fun Application.module() {
     val meterRegistry = configureMonitoring()
 
     // One reporter for every service that reports operational issues
-    val issueReporter = createIssueReporter()
+    val technicalNotifier = createTechnicalNotifier()
 
     // Create the Http client
     val httpClient = HttpClientProvider.client
@@ -144,13 +144,18 @@ fun Application.module() {
     // Initialize services
     val syncCheckpointService = SyncCheckpointService(syncCheckpointRepository)
     val vehicleTripService =
-        createVehicleTripService(vehicleTripRepository, syncCheckpointService, httpClient, issueReporter)
+        createVehicleTripService(vehicleTripRepository, syncCheckpointService, httpClient, technicalNotifier)
     val checkInOutSensorService =
-        CheckInOutSensorService(checkInOutSensorRepository, syncCheckpointService, issueReporter)
+        CheckInOutSensorService(checkInOutSensorRepository, syncCheckpointService, technicalNotifier)
     val guestQueryService = GuestQueryService(guestRepository)
     val guestAvatarService = GuestAvatarService(guestRepository)
     val checkInOutService =
-        createCheckInOutService(reservationRepository, checkInOutSensorRepository, vehicleTripRepository, issueReporter)
+        createCheckInOutService(
+            reservationRepository,
+            checkInOutSensorRepository,
+            vehicleTripRepository,
+            technicalNotifier,
+        )
     val statsService =
         StatsService(ReservationSystemService(reservationRepository), guestQueryService, guestAvatarService)
     val reservationService =
@@ -162,7 +167,7 @@ fun Application.module() {
         properties = loadProperties<SkiRideStatsPropertiesHolder>().skiRideStats,
         httpClient = httpClient,
         syncCheckpointService = syncCheckpointService,
-        issueReporter = issueReporter,
+        technicalNotifier = technicalNotifier,
         guestQueryService = guestQueryService,
     )
 
@@ -187,7 +192,7 @@ fun Application.module() {
         checkInOutService,
         skiRideStatsService,
         meterRegistry,
-        issueReporter,
+        technicalNotifier,
     )
 
     // Configure Ktor routing (after the initial load is completed)
@@ -204,7 +209,7 @@ fun Application.module() {
             appUserService = appUserService,
             cloudflareAccess = cloudflareAccess,
             apiKeys = apiKeys,
-            issueService = IssueService(SqliteIssueRepository()),
+            notificationService = NotificationService(SqliteNotificationRepository()),
         ),
     )
 }
@@ -213,12 +218,12 @@ private fun createCheckInOutService(
     reservationRepository: ReservationRepository,
     checkInOutSensorRepository: CheckInOutSensorRepository,
     vehicleTripRepository: VehicleTripRepository,
-    issueReporter: IssueReporter,
+    technicalNotifier: TechnicalNotifier,
 ) = CheckInOutService(
     ReservationSystemService(reservationRepository),
     CheckInOutSensorQueryService(checkInOutSensorRepository),
     VehicleTripQueryService(vehicleTripRepository),
-    issueReporter,
+    technicalNotifier,
 )
 
 /** The reservation service with the calendar outbox depth and the derivation of check-in/out after a write. */
@@ -254,7 +259,7 @@ fun Application.configureApiRoutes(dependencies: ApiDependencies) {
     )
     configureReservationRoutes(dependencies.reservationService)
     configureStatsRoutes(dependencies.statsService)
-    configureIssueRoutes(dependencies.issueService)
+    configureNotificationRoutes(dependencies.notificationService)
     configureSkiRideStatsRoutes(dependencies.skiRideStatsQueryService)
     configureOpenApi()
 }
@@ -292,7 +297,7 @@ fun Application.startBackgroundSync(
     checkInOutService: CheckInOutService,
     skiRideStatsService: SkiRideStatsService,
     meterRegistry: MeterRegistry,
-    issueReporter: IssueReporter,
+    technicalNotifier: TechnicalNotifier,
 ) {
     val influxdbProperties: InfluxDbProperties = loadProperties<InfluxDbPropertiesHolder>().influxDb
     val checkInOutSensorProperties: CheckInProperties = influxdbProperties.checkIn
@@ -342,10 +347,10 @@ fun Application.startBackgroundSync(
     )
 
     // Push the reservation changes in the calendar outbox to Google Calendar
-    startCalendarOutboxDrain(reservationService, meterRegistry, issueReporter)
+    startCalendarOutboxDrain(reservationService, meterRegistry, technicalNotifier)
 
     // Resolve an expired JLR approval issue and delete old resolved issues
-    startIssueCleanup(SqliteIssueRepository(), approvalExpiry = DEVICE_LOGIN_MAX_WAIT)
+    startNotificationCleanup(SqliteNotificationRepository(), approvalExpiry = DEVICE_LOGIN_MAX_WAIT)
 }
 
 fun isDaytime(): Boolean {
@@ -359,14 +364,14 @@ fun isDaytime(): Boolean {
 }
 
 /** Logs every issue and stores it, so it can be shown to an admin. */
-private fun createIssueReporter(): IssueReporter =
-    PersistingIssueReporter(LoggingIssueReporter(), SqliteIssueRepository())
+private fun createTechnicalNotifier(): TechnicalNotifier =
+    PersistingTechnicalNotifier(LoggingTechnicalNotifier(), SqliteNotificationRepository())
 
 private fun createVehicleTripService(
     vehicleTripRepository: VehicleTripRepository,
     syncCheckpointService: SyncCheckpointService,
     httpClient: HttpClient,
-    issueReporter: IssueReporter,
+    technicalNotifier: TechnicalNotifier,
 ): VehicleTripService {
     val jlr = loadProperties<JlrPropertiesHolder>().jlr
     val knownPlaces = loadProperties<PlacesPropertiesHolder>().places.toKnownPlaces()
@@ -376,19 +381,19 @@ private fun createVehicleTripService(
         httpClient = httpClient,
         signer = signer,
         tokenRepository = SqliteJlrTokenRepository(),
-        issueReporter = issueReporter,
+        technicalNotifier = technicalNotifier,
         clientId = jlr.clientId,
     )
     val journeyClient = JlrJourneyClient(httpClient = httpClient, authService = authService, vin = jlr.vin)
     val placeResolver = KartverketPlaceResolver(httpClient = httpClient, knownPlaces = knownPlaces)
-    val tripPlaceService = TripPlaceService(placeResolver, vehicleTripRepository, issueReporter)
+    val tripPlaceService = TripPlaceService(placeResolver, vehicleTripRepository, technicalNotifier)
 
     return VehicleTripService(
         vehicleTripRepository = vehicleTripRepository,
         syncCheckpointService = syncCheckpointService,
         journeyClient = journeyClient,
         tripPlaceService = tripPlaceService,
-        issueReporter = issueReporter,
+        technicalNotifier = technicalNotifier,
         fetchInterval = jlr.fetchIntervalHours.hours,
     )
 }

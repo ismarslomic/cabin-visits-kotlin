@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
@@ -18,12 +18,12 @@ private val START = Instant.parse("2026-11-16T10:00:00Z")
 private const val ACTOR = "system"
 private val APPROVAL_EXPIRY = 15.minutes
 
-class IssueCleanupTest :
+class NotificationCleanupTest :
     StringSpec({
         val testDbSetup = TestDbSetup()
         val clock = MutableClock(START)
-        val repository = SqliteIssueRepository(clock)
-        val cleanup = IssueCleanup(repository, APPROVAL_EXPIRY, clock)
+        val repository = SqliteNotificationRepository(clock)
+        val cleanup = NotificationCleanup(repository, APPROVAL_EXPIRY, clock)
 
         beforeTest {
             testDbSetup.setupDb()
@@ -32,20 +32,20 @@ class IssueCleanupTest :
 
         afterTest { testDbSetup.teardownDb() }
 
-        suspend fun record(code: IssueCode, key: String) =
+        suspend fun record(code: NotificationCode, key: String) =
             repository.record(code = code, key = key, message = "m", causeType = null, actor = ACTOR)
 
-        suspend fun resolve(code: IssueCode, key: String) = repository.resolve(code, key, ACTOR)
+        suspend fun resolve(code: NotificationCode, key: String) = repository.resolve(code, key, ACTOR)
 
-        suspend fun find(code: IssueCode, key: String): Issue? = repository.findByCodeAndKey(code, key)
+        suspend fun find(code: NotificationCode, key: String): Notification? = repository.findByCodeAndKey(code, key)
 
         fun markRead(key: String, at: Instant) {
-            transaction { IssueTable.update({ IssueTable.issueKey eq key }) { it[readTime] = at } }
+            transaction { NotificationTable.update({ NotificationTable.issueKey eq key }) { it[readTime] = at } }
         }
 
-        fun rows(): Int = transaction { IssueTable.selectAll().count().toInt() }
+        fun rows(): Int = transaction { NotificationTable.selectAll().count().toInt() }
 
-        val approval = IssueCode.JLR_APPROVAL_REQUIRED
+        val approval = NotificationCode.JLR_APPROVAL_REQUIRED
 
         "the approval issue is resolved when it was last reported more than 15 minutes ago" {
             record(approval, "JLR_APPROVAL_REQUIRED")
@@ -54,7 +54,7 @@ class IssueCleanupTest :
             cleanup.cleanOnce()
 
             val issue = checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED"))
-            issue.status shouldBe IssueStatus.RESOLVED
+            issue.status shouldBe NotificationStatus.RESOLVED
             issue.resolvedTime shouldBe START + APPROVAL_EXPIRY + 1.seconds
             issue.version shouldBe 2
         }
@@ -65,7 +65,7 @@ class IssueCleanupTest :
 
             cleanup.cleanOnce()
 
-            checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe IssueStatus.OPEN
+            checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe NotificationStatus.OPEN
         }
 
         "a new report of the approval issue restarts the 15 minutes" {
@@ -76,23 +76,23 @@ class IssueCleanupTest :
 
             cleanup.cleanOnce()
 
-            checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe IssueStatus.OPEN
+            checkNotNull(find(approval, "JLR_APPROVAL_REQUIRED")).status shouldBe NotificationStatus.OPEN
         }
 
         "only the approval issue expires, other open issues stay open however old they are" {
-            record(IssueCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
-            record(IssueCode.PLACE_MISSING, "PLACE_MISSING:1")
+            record(NotificationCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
+            record(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1")
             clock.current = START + 90.days
 
             cleanup.cleanOnce()
 
-            find(IssueCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")?.status shouldBe IssueStatus.OPEN
-            find(IssueCode.PLACE_MISSING, "PLACE_MISSING:1")?.status shouldBe IssueStatus.OPEN
+            find(NotificationCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")?.status shouldBe NotificationStatus.OPEN
+            find(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1")?.status shouldBe NotificationStatus.OPEN
             rows() shouldBe 2
         }
 
         "a resolved issue is deleted 30 days after it was resolved, read or not" {
-            val code = IssueCode.PLACE_MISSING
+            val code = NotificationCode.PLACE_MISSING
             record(code, "unread")
             record(code, "read")
             resolve(code, "unread")
@@ -109,7 +109,7 @@ class IssueCleanupTest :
         }
 
         "a read after the resolve restarts the 30 days" {
-            val code = IssueCode.PLACE_MISSING
+            val code = NotificationCode.PLACE_MISSING
             record(code, "a")
             resolve(code, "a")
             markRead("a", START + 10.days)
@@ -124,7 +124,7 @@ class IssueCleanupTest :
         }
 
         "an open issue is never deleted, read or not" {
-            val code = IssueCode.PLACE_MISSING
+            val code = NotificationCode.PLACE_MISSING
             record(code, "unread")
             record(code, "read")
             markRead("read", START)
@@ -136,7 +136,7 @@ class IssueCleanupTest :
         }
 
         "a resolved issue that came back is open and is kept" {
-            val code = IssueCode.PLACE_MISSING
+            val code = NotificationCode.PLACE_MISSING
             record(code, "a")
             resolve(code, "a")
             clock.current = START + 29.days
@@ -145,7 +145,7 @@ class IssueCleanupTest :
 
             cleanup.cleanOnce()
 
-            checkNotNull(find(code, "a")).status shouldBe IssueStatus.OPEN
+            checkNotNull(find(code, "a")).status shouldBe NotificationStatus.OPEN
             find(code, "a")?.resolvedTime.shouldBeNull()
         }
 

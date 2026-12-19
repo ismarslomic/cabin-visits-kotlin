@@ -21,8 +21,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.jsonPrimitive
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.plugins.installRetry
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -45,7 +45,7 @@ private fun deviceAuthorization(expiresIn: Long = 900, interval: Long = 5) = ok(
 private class AuthFixture(storedRefreshToken: String? = null, withRetry: Boolean = false) {
     val clock = MutableClock(START)
     val repository = FakeJlrTokenRepository(storedRefreshToken)
-    val reporter = RecordingIssueReporter()
+    val reporter = RecordingTechnicalNotifier()
     val pauses = mutableListOf<Duration>()
     val requests = mutableListOf<RecordedRequest>()
     val script = ArrayDeque<Reply>()
@@ -70,7 +70,7 @@ private class AuthFixture(storedRefreshToken: String? = null, withRetry: Boolean
         httpClient = client,
         signer = testSigner(clock),
         tokenRepository = repository,
-        issueReporter = reporter,
+        technicalNotifier = reporter,
         clientId = "client-1",
         clock = clock,
         pause = {
@@ -97,14 +97,14 @@ class JlrAuthServiceTest :
                 f.pauses shouldContainExactly listOf(5.seconds, 5.seconds)
                 f.repository.saved shouldContainExactly listOf("refresh-1")
                 val report = f.reporter.reports.single()
-                report.code shouldBe IssueCode.JLR_APPROVAL_REQUIRED
+                report.code shouldBe NotificationCode.JLR_APPROVAL_REQUIRED
                 report.key shouldBe "JLR_APPROVAL_REQUIRED"
                 report.message shouldContain "https://verify.example.test?code=ABCD-1234"
                 report.message shouldContain "ABCD-1234"
                 report.message shouldNotContain "device-secret"
                 // Approved: nobody has to approve any more
                 f.reporter.resolved shouldContainExactly
-                    listOf(IssueCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
+                    listOf(NotificationCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
             }
 
             should("send a client assertion with the token URL as audience and no DPoP proof to the device endpoint") {
@@ -161,7 +161,7 @@ class JlrAuthServiceTest :
                 shouldThrow<JlrAuthException> { f.service.accessToken() }
                 val requestsAfterFirst = f.requests.size
                 f.reporter.resolved shouldContainExactly
-                    listOf(IssueCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
+                    listOf(NotificationCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
 
                 shouldThrow<JlrAuthException> { f.service.accessToken() }.message shouldContain "next one starts at"
                 f.requests shouldHaveSize requestsAfterFirst
@@ -183,7 +183,7 @@ class JlrAuthServiceTest :
                 shouldThrow<JlrAuthException> { f.service.accessToken() }.message shouldContain "not approved in time"
                 f.requests shouldHaveSize 4
                 f.reporter.resolved shouldContainExactly
-                    listOf(IssueCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
+                    listOf(NotificationCode.JLR_APPROVAL_REQUIRED to "JLR_APPROVAL_REQUIRED")
             }
 
             should("keep the approval issue open when the server fails while polling") {
@@ -193,7 +193,7 @@ class JlrAuthServiceTest :
 
                 shouldThrow<JlrRequestException> { f.service.accessToken() }
 
-                f.reporter.reports.single().code shouldBe IssueCode.JLR_APPROVAL_REQUIRED
+                f.reporter.reports.single().code shouldBe NotificationCode.JLR_APPROVAL_REQUIRED
                 f.reporter.resolved.shouldBeEmpty()
             }
 
@@ -284,7 +284,7 @@ class JlrAuthServiceTest :
                 f.script += deviceAuthorization()
                 f.script += tokens("access-2", "refresh-2")
                 f.service.accessToken() shouldBe "access-2"
-                f.reporter.reports.single().code shouldBe IssueCode.JLR_APPROVAL_REQUIRED
+                f.reporter.reports.single().code shouldBe NotificationCode.JLR_APPROVAL_REQUIRED
             }
 
             should("keep the refresh token when the client is rejected, it is a configuration problem") {

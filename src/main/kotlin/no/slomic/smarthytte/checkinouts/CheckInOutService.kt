@@ -6,8 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import no.slomic.smarthytte.common.PersistenceResult
 import no.slomic.smarthytte.common.runCatchingLogged
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.reservations.Reservation
 import no.slomic.smarthytte.reservations.ReservationSystemService
 import no.slomic.smarthytte.reservations.ReservationVehicleTripType
@@ -21,7 +21,7 @@ class CheckInOutService(
     private val reservationService: ReservationSystemService,
     private val checkInOutSensorQueryService: CheckInOutSensorQueryService,
     private val vehicleTripQueryService: VehicleTripQueryService,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
 ) {
     private val logger: Logger = KtorSimpleLogger(CheckInOutService::class.java.name)
 
@@ -56,7 +56,7 @@ class CheckInOutService(
         allReservations.forEach { reservation ->
             // One failing reservation must not abort the rest of the run
             runCatchingLogged("Updating check in/out status of reservation ${reservation.id}", logger) {
-                val (checkInResult, checkOutResult) = issueReporter.reportFailureOf(reservation.id) {
+                val (checkInResult, checkOutResult) = technicalNotifier.reportFailureOf(reservation.id) {
                     updateReservation(reservation, checkInOutSensorsByDate, cabinVehicleTripList)
                 }
                 checkInPersistenceResults.add(checkInResult)
@@ -85,9 +85,9 @@ class CheckInOutService(
         val reservation: Reservation? = reservationService.byId(reservationId)
         if (reservation == null) {
             // A deleted reservation has nothing left to derive
-            issueReporter.resolve(IssueCode.CHECK_IN_OUT_FAILED, reservationId)
+            technicalNotifier.resolve(NotificationCode.CHECK_IN_OUT_FAILED, reservationId)
         } else {
-            issueReporter.reportFailureOf(reservationId) {
+            technicalNotifier.reportFailureOf(reservationId) {
                 val checkInOutSensorsByDate = checkInOutSensorQueryService.allCheckInOuts().groupBy { it.date }
                 val cabinVehicleTripList = CabinVehicleTripList(vehicleTripQueryService.allVehicleTrips()).cabinTrips
 
@@ -264,13 +264,13 @@ class CheckInOutService(
 
 /** A failure is reported as an issue (keyed by reservation) and rethrown, a success resolves the issue. */
 @Suppress("TooGenericExceptionCaught")
-private suspend fun <T> IssueReporter.reportFailureOf(reservationId: String, block: suspend () -> T): T = try {
-    block().also { resolve(IssueCode.CHECK_IN_OUT_FAILED, reservationId) }
+private suspend fun <T> TechnicalNotifier.reportFailureOf(reservationId: String, block: suspend () -> T): T = try {
+    block().also { resolve(NotificationCode.CHECK_IN_OUT_FAILED, reservationId) }
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
     report(
-        code = IssueCode.CHECK_IN_OUT_FAILED,
+        code = NotificationCode.CHECK_IN_OUT_FAILED,
         key = reservationId,
         message = "Could not derive the check-in/out of reservation $reservationId",
         cause = e,

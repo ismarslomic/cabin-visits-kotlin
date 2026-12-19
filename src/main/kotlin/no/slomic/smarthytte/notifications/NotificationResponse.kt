@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.ktor.openapi.JsonSchema
 import kotlinx.serialization.Serializable
@@ -9,7 +9,7 @@ import kotlin.time.Instant
  * send back: it changes when the status or the read state changes, not when the problem repeats.
  */
 @Serializable
-data class IssueResponse(
+data class NotificationResponse(
     @JsonSchema.Description("Identifier of the issue. Use it in PUT /api/issues/{id}.")
     @JsonSchema.Example("42")
     val id: Long,
@@ -21,7 +21,7 @@ data class IssueResponse(
             "SKI_RIDE_STATS_SEASONS_FAILED. Clients map it to their own texts.",
     )
     @JsonSchema.Example("\"PLACE_MISSING\"")
-    val code: IssueCode,
+    val code: NotificationCode,
     @JsonSchema.Description(
         "What the problem is about, unique together with the code: for example PLACE_MISSING:<tripId> or a " +
             "reservation id. Use it to link to the object.",
@@ -30,12 +30,12 @@ data class IssueResponse(
     val key: String,
     @JsonSchema.Description("The severity of the code: WARN or ERROR.")
     @JsonSchema.Example("\"WARN\"")
-    val severity: IssueSeverity,
+    val severity: NotificationSeverity,
     @JsonSchema.Description(
         "OPEN while the problem is there (or came back), RESOLVED when the code that reported it saw it was gone.",
     )
     @JsonSchema.Example("\"OPEN\"")
-    val status: IssueStatus,
+    val status: NotificationStatus,
     @JsonSchema.Description(
         "English description of the latest occurrence. Never holds a response body, a URL, a token or a key. The " +
             "one exception is the JLR device login, which holds the approval link and code.",
@@ -76,7 +76,7 @@ data class IssueResponse(
 
 /** The request body of `PUT /api/issues/{id}`: a full replace of the only writable property, [read]. */
 @Serializable
-data class IssueUpdate(
+data class NotificationUpdate(
     @JsonSchema.Description(
         "The version of the issue that the client read, from GET /api/issues. An outdated version gives 412.",
     )
@@ -95,7 +95,7 @@ data class UnreadCountResponse(
     val count: Int,
 )
 
-fun Issue.toResponse() = IssueResponse(
+fun Notification.toResponse() = NotificationResponse(
     id = id,
     code = code,
     key = key,

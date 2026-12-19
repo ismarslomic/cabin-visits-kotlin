@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
@@ -41,7 +41,7 @@ import no.slomic.smarthytte.statistics.StatsService
 import no.slomic.smarthytte.utils.TestDbSetup
 import no.slomic.smarthytte.utils.configureTestApiRoutes
 
-class IssueRoutesTest :
+class NotificationRoutesTest :
     StringSpec({
         val testDbSetup = TestDbSetup()
 
@@ -49,7 +49,7 @@ class IssueRoutesTest :
         afterTest { testDbSetup.teardownDb() }
 
         val guestRepository = SqliteGuestRepository()
-        val issueRepository = SqliteIssueRepository()
+        val notificationRepository = SqliteNotificationRepository()
 
         fun withApp(block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
             application {
@@ -63,7 +63,7 @@ class IssueRoutesTest :
                         reservationService = mockk<ReservationService>(),
                         appUserService = AppUserService(GuestQueryService(guestRepository)),
                         cloudflareAccess = testCloudflareAccess,
-                        issueService = IssueService(issueRepository),
+                        notificationService = NotificationService(notificationRepository),
                     ),
                 )
             }
@@ -75,8 +75,12 @@ class IssueRoutesTest :
             return accessToken("$id@example.com")
         }
 
-        suspend fun report(code: IssueCode, key: String, message: String = "problem of $key", cause: String? = null) =
-            issueRepository.record(code, key, message, cause, "system")
+        suspend fun report(
+            code: NotificationCode,
+            key: String,
+            message: String = "problem of $key",
+            cause: String? = null,
+        ) = notificationRepository.record(code, key, message, cause, "system")
 
         suspend fun ApplicationTestBuilder.get(path: String, token: String?): HttpResponse = client.get(path) {
             token?.let { header(ACCESS_JWT_HEADER, it) }
@@ -100,8 +104,8 @@ class IssueRoutesTest :
 
         "list should return the issues with every property, the latest first" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "PLACE_MISSING:1", "no city", "PlaceLookupException")
-            report(IssueCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
+            report(NotificationCode.PLACE_MISSING, "PLACE_MISSING:1", "no city", "PlaceLookupException")
+            report(NotificationCode.JLR_AUTH_FAILED, "JLR_AUTH_FAILED")
 
             withApp {
                 val response = get("/api/issues", admin)
@@ -131,12 +135,14 @@ class IssueRoutesTest :
 
         "list should filter on read, status and limit" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "unread")
-            report(IssueCode.PLACE_MISSING, "read")
-            report(IssueCode.PLACE_MISSING, "resolved")
-            issueRepository.resolve(IssueCode.PLACE_MISSING, "resolved", "system")
-            val readId = checkNotNull(issueRepository.findByCodeAndKey(IssueCode.PLACE_MISSING, "read")).id
-            issueRepository.setRead(readId, 1, true, "system")
+            report(NotificationCode.PLACE_MISSING, "unread")
+            report(NotificationCode.PLACE_MISSING, "read")
+            report(NotificationCode.PLACE_MISSING, "resolved")
+            notificationRepository.resolve(NotificationCode.PLACE_MISSING, "resolved", "system")
+            val readId = checkNotNull(
+                notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "read"),
+            ).id
+            notificationRepository.setRead(readId, 1, true, "system")
 
             withApp {
                 get("/api/issues?read=true", admin).issues().keys() shouldBe listOf("read")
@@ -169,7 +175,7 @@ class IssueRoutesTest :
 
         "list should return at most 100 issues by default" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            repeat(101) { report(IssueCode.PLACE_MISSING, "k$it") }
+            repeat(101) { report(NotificationCode.PLACE_MISSING, "k$it") }
 
             withApp {
                 get("/api/issues", admin).issues().size shouldBe 100
@@ -179,12 +185,12 @@ class IssueRoutesTest :
 
         "unread count should count the issues that are open and not read" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "unread")
-            report(IssueCode.PLACE_MISSING, "read")
-            report(IssueCode.PLACE_MISSING, "resolved")
-            issueRepository.resolve(IssueCode.PLACE_MISSING, "resolved", "system")
-            issueRepository.setRead(
-                checkNotNull(issueRepository.findByCodeAndKey(IssueCode.PLACE_MISSING, "read")).id,
+            report(NotificationCode.PLACE_MISSING, "unread")
+            report(NotificationCode.PLACE_MISSING, "read")
+            report(NotificationCode.PLACE_MISSING, "resolved")
+            notificationRepository.resolve(NotificationCode.PLACE_MISSING, "resolved", "system")
+            notificationRepository.setRead(
+                checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "read")).id,
                 1,
                 true,
                 "system",
@@ -200,8 +206,8 @@ class IssueRoutesTest :
 
         "put should mark the issue read and unread, and respond with the issue" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "k")
-            val id = checkNotNull(issueRepository.findByCodeAndKey(IssueCode.PLACE_MISSING, "k")).id
+            report(NotificationCode.PLACE_MISSING, "k")
+            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
 
             withApp {
                 val read = put("/api/issues/$id", admin, """{"version":1,"read":true}""")
@@ -220,13 +226,13 @@ class IssueRoutesTest :
                 unreadBody["readTime"] shouldBe JsonNull
                 unreadBody["version"]?.jsonPrimitive?.int shouldBe 3
             }
-            issueRepository.findById(id)?.readTime shouldBe null
+            notificationRepository.findById(id)?.readTime shouldBe null
         }
 
         "put should respond 404 for an unknown or non-numeric id, 412 for an outdated version" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "k")
-            val id = checkNotNull(issueRepository.findByCodeAndKey(IssueCode.PLACE_MISSING, "k")).id
+            report(NotificationCode.PLACE_MISSING, "k")
+            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
 
             withApp {
                 put("/api/issues/${id + 1}", admin, """{"version":1,"read":true}""")
@@ -241,8 +247,8 @@ class IssueRoutesTest :
 
         "put should respond 400 for a body that is not valid or misses a property, 415 and 413" {
             val admin = givenUser("admin", AppRole.ADMIN)
-            report(IssueCode.PLACE_MISSING, "k")
-            val id = checkNotNull(issueRepository.findByCodeAndKey(IssueCode.PLACE_MISSING, "k")).id
+            report(NotificationCode.PLACE_MISSING, "k")
+            val id = checkNotNull(notificationRepository.findByCodeAndKey(NotificationCode.PLACE_MISSING, "k")).id
 
             withApp {
                 listOf(

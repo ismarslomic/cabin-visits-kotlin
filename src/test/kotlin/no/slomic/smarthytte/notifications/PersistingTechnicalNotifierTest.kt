@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
@@ -9,9 +9,9 @@ import kotlinx.coroutines.CancellationException
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import kotlin.time.Instant
 
-private class FakeIssueRepository : IssueRepository {
+private class FakeNotificationRepository : NotificationRepository {
     data class Recorded(
-        val code: IssueCode,
+        val code: NotificationCode,
         val key: String,
         val message: String,
         val causeType: String?,
@@ -19,44 +19,55 @@ private class FakeIssueRepository : IssueRepository {
     )
 
     val recorded = mutableListOf<Recorded>()
-    val resolveCalls = mutableListOf<Pair<IssueCode, String>>()
+    val resolveCalls = mutableListOf<Pair<NotificationCode, String>>()
     var open = true
     var failure: Exception? = null
 
-    override suspend fun record(code: IssueCode, key: String, message: String, causeType: String?, actor: String) {
+    override suspend fun record(
+        code: NotificationCode,
+        key: String,
+        message: String,
+        causeType: String?,
+        actor: String,
+    ) {
         failure?.let { throw it }
         recorded += Recorded(code, key, message, causeType, actor)
     }
 
-    override suspend fun resolve(code: IssueCode, key: String, actor: String): Boolean {
+    override suspend fun resolve(code: NotificationCode, key: String, actor: String): Boolean {
         failure?.let { throw it }
         resolveCalls += code to key
         return open
     }
 
-    override suspend fun findByCodeAndKey(code: IssueCode, key: String): Issue? = null
+    override suspend fun findByCodeAndKey(code: NotificationCode, key: String): Notification? = null
 
     // The reporter does not use the admin API of the repository
-    override suspend fun findById(id: Long): Issue = error("not used")
+    override suspend fun findById(id: Long): Notification = error("not used")
 
-    override suspend fun list(isRead: Boolean?, status: IssueStatus?, limit: Int): List<Issue> = error("not used")
+    override suspend fun list(isRead: Boolean?, status: NotificationStatus?, limit: Int): List<Notification> =
+        error("not used")
 
     override suspend fun unreadCount(): Int = error("not used")
 
-    override suspend fun setRead(id: Long, expectedVersion: Short, read: Boolean, actor: String): IssueReadOutcome =
-        error("not used")
+    override suspend fun setRead(
+        id: Long,
+        expectedVersion: Short,
+        read: Boolean,
+        actor: String,
+    ): NotificationReadOutcome = error("not used")
 
-    override suspend fun resolveOpenBefore(code: IssueCode, occurredBefore: Instant, actor: String): Int =
+    override suspend fun resolveOpenBefore(code: NotificationCode, occurredBefore: Instant, actor: String): Int =
         error("not used")
 
     override suspend fun deleteResolvedBefore(cutoff: Instant): Int = error("not used")
 }
 
-class PersistingIssueReporterTest :
+class PersistingTechnicalNotifierTest :
     ShouldSpec({
-        val logging = RecordingIssueReporter()
-        val repository = FakeIssueRepository()
-        val reporter = PersistingIssueReporter(logging = logging, repository = repository)
+        val logging = RecordingTechnicalNotifier()
+        val repository = FakeNotificationRepository()
+        val reporter = PersistingTechnicalNotifier(logging = logging, repository = repository)
 
         beforeTest {
             logging.reports.clear()
@@ -71,13 +82,13 @@ class PersistingIssueReporterTest :
             should("log first and store the code, key, message and the class name of the cause") {
                 val cause = IllegalStateException("boom")
 
-                reporter.report(IssueCode.FETCH_FAILED, key = "FETCH_FAILED", message = "failed", cause = cause)
+                reporter.report(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED", message = "failed", cause = cause)
 
                 logging.reports.single().cause shouldBe cause
                 // Only the class name is stored, the message of the cause must not reach the repository
                 repository.recorded.single().toString() shouldNotContain "boom"
-                repository.recorded.single() shouldBe FakeIssueRepository.Recorded(
-                    code = IssueCode.FETCH_FAILED,
+                repository.recorded.single() shouldBe FakeNotificationRepository.Recorded(
+                    code = NotificationCode.FETCH_FAILED,
                     key = "FETCH_FAILED",
                     message = "failed",
                     causeType = "IllegalStateException",
@@ -86,7 +97,7 @@ class PersistingIssueReporterTest :
             }
 
             should("store no cause type without a cause") {
-                reporter.report(IssueCode.PLACE_MISSING, key = "PLACE_MISSING:1", message = "no city")
+                reporter.report(NotificationCode.PLACE_MISSING, key = "PLACE_MISSING:1", message = "no city")
 
                 repository.recorded.single().causeType shouldBe null
             }
@@ -94,32 +105,32 @@ class PersistingIssueReporterTest :
             should("not throw when storing fails, and still have logged the issue") {
                 repository.failure = IllegalStateException("database is locked")
 
-                reporter.report(IssueCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "rejected")
+                reporter.report(NotificationCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "rejected")
 
-                logging.reports.map { it.code } shouldContainExactly listOf(IssueCode.JLR_AUTH_FAILED)
+                logging.reports.map { it.code } shouldContainExactly listOf(NotificationCode.JLR_AUTH_FAILED)
             }
 
             should("pass on a cancellation") {
                 repository.failure = CancellationException("stopping")
 
                 shouldThrow<CancellationException> {
-                    reporter.report(IssueCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "rejected")
+                    reporter.report(NotificationCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED", message = "rejected")
                 }
             }
         }
 
         context("resolve") {
             should("log and resolve in the repository") {
-                reporter.resolve(IssueCode.PLACE_MISSING, key = "PLACE_MISSING:1")
+                reporter.resolve(NotificationCode.PLACE_MISSING, key = "PLACE_MISSING:1")
 
-                logging.resolved shouldContainExactly listOf(IssueCode.PLACE_MISSING to "PLACE_MISSING:1")
-                repository.resolveCalls shouldContainExactly listOf(IssueCode.PLACE_MISSING to "PLACE_MISSING:1")
+                logging.resolved shouldContainExactly listOf(NotificationCode.PLACE_MISSING to "PLACE_MISSING:1")
+                repository.resolveCalls shouldContainExactly listOf(NotificationCode.PLACE_MISSING to "PLACE_MISSING:1")
             }
 
             should("not fail when there is no open issue") {
                 repository.open = false
 
-                reporter.resolve(IssueCode.FETCH_FAILED, key = "FETCH_FAILED")
+                reporter.resolve(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED")
 
                 repository.resolveCalls.size shouldBe 1
             }
@@ -127,13 +138,15 @@ class PersistingIssueReporterTest :
             should("not throw when storing fails") {
                 repository.failure = IllegalStateException("database is locked")
 
-                reporter.resolve(IssueCode.FETCH_FAILED, key = "FETCH_FAILED")
+                reporter.resolve(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED")
             }
 
             should("pass on a cancellation") {
                 repository.failure = CancellationException("stopping")
 
-                shouldThrow<CancellationException> { reporter.resolve(IssueCode.FETCH_FAILED, key = "FETCH_FAILED") }
+                shouldThrow<CancellationException> {
+                    reporter.resolve(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED")
+                }
             }
         }
     })

@@ -17,7 +17,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import kotlinx.serialization.json.jsonPrimitive
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.plugins.installRetry
 import java.io.IOException
 import kotlin.time.Instant
@@ -93,7 +93,7 @@ private class ApiFixture(withRetry: Boolean = false) {
         httpClient = client,
         signer = testSigner(clock),
         tokenRepository = FakeJlrTokenRepository("refresh-0"),
-        issueReporter = RecordingIssueReporter(),
+        technicalNotifier = RecordingTechnicalNotifier(),
         clientId = "client-1",
         clock = clock,
         pause = { },

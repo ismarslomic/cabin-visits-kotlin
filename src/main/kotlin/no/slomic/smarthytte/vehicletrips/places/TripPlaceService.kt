@@ -1,8 +1,8 @@
 package no.slomic.smarthytte.vehicletrips.places
 
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.vehicletrips.DataQuality
 import no.slomic.smarthytte.vehicletrips.GeoPoint
 import no.slomic.smarthytte.vehicletrips.TripPlaces
@@ -21,7 +21,7 @@ data class ReResolveResult(val healed: Int, val stillMissing: Int)
 class TripPlaceService(
     private val placeResolver: PlaceResolver,
     private val vehicleTripRepository: VehicleTripRepository,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
 ) {
     /**
      * The places of a trip from [start] to [end]. A side of [current] that has a city and an address is kept and not
@@ -42,15 +42,18 @@ class TripPlaceService(
             endAddress = endPlace?.address ?: current.endAddress,
         )
         when (places.dataQuality()) {
-            DataQuality.PLACE_MISSING -> issueReporter.report(
-                code = IssueCode.PLACE_MISSING,
-                key = issueKey(IssueCode.PLACE_MISSING, tripId),
+            DataQuality.PLACE_MISSING -> technicalNotifier.report(
+                code = NotificationCode.PLACE_MISSING,
+                key = issueKey(NotificationCode.PLACE_MISSING, tripId),
                 message = "Trip $tripId has no ${missingSides(places)} city",
             )
 
             // Complete places: neither the missing city nor an earlier failed lookup is a problem any more
-            DataQuality.COMPLETE -> listOf(IssueCode.PLACE_MISSING, IssueCode.PLACE_LOOKUP_FAILED).forEach {
-                issueReporter.resolve(it, issueKey(it, tripId))
+            DataQuality.COMPLETE -> listOf(
+                NotificationCode.PLACE_MISSING,
+                NotificationCode.PLACE_LOOKUP_FAILED,
+            ).forEach {
+                technicalNotifier.resolve(it, issueKey(it, tripId))
             }
         }
         return places
@@ -92,9 +95,9 @@ class TripPlaceService(
     private suspend fun resolveOrNull(tripId: String, point: GeoPoint): Place? = try {
         placeResolver.resolve(point)
     } catch (e: PlaceLookupException) {
-        issueReporter.report(
-            code = IssueCode.PLACE_LOOKUP_FAILED,
-            key = issueKey(IssueCode.PLACE_LOOKUP_FAILED, tripId),
+        technicalNotifier.report(
+            code = NotificationCode.PLACE_LOOKUP_FAILED,
+            key = issueKey(NotificationCode.PLACE_LOOKUP_FAILED, tripId),
             message = "Place lookup failed for trip $tripId: ${e.message}",
             cause = e,
         )
@@ -114,4 +117,4 @@ private fun missingSides(places: TripPlaces): String = listOfNotNull(
 ).joinToString(" and ")
 
 /** The dedupe key of a problem of one trip, e.g. `PLACE_MISSING:1765000000000`. */
-private fun issueKey(code: IssueCode, tripId: String) = "$code:$tripId"
+private fun issueKey(code: NotificationCode, tripId: String) = "$code:$tripId"

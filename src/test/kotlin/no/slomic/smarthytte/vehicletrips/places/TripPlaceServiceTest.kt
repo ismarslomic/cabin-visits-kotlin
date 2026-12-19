@@ -4,8 +4,8 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.utils.TestDbSetup
 import no.slomic.smarthytte.vehicletrips.DataQuality
 import no.slomic.smarthytte.vehicletrips.GeoPoint
@@ -30,7 +30,7 @@ class TripPlaceServiceTest :
         afterTest { testDbSetup.teardownDb() }
 
         val repository: VehicleTripRepository = SqliteVehicleTripRepository()
-        val reporter = RecordingIssueReporter()
+        val reporter = RecordingTechnicalNotifier()
 
         beforeTest {
             reporter.reports.clear()
@@ -68,8 +68,8 @@ class TripPlaceServiceTest :
             reporter.reports.shouldBeEmpty()
             // Complete places close both problems of the trip, a missing city and a failed lookup
             reporter.resolved shouldContainExactly listOf(
-                IssueCode.PLACE_MISSING to "PLACE_MISSING:t1",
-                IssueCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
+                NotificationCode.PLACE_MISSING to "PLACE_MISSING:t1",
+                NotificationCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
             )
         }
 
@@ -80,8 +80,8 @@ class TripPlaceServiceTest :
 
             places shouldBe TripPlaces("Oslo", "Storgata 1, 0184 Oslo", null, null)
             reporter.reports.map { it.code to it.key } shouldContainExactly listOf(
-                IssueCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
-                IssueCode.PLACE_MISSING to "PLACE_MISSING:t1",
+                NotificationCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
+                NotificationCode.PLACE_MISSING to "PLACE_MISSING:t1",
             )
             reporter.reports[1].message shouldBe "Trip t1 has no end city"
             reporter.resolved.shouldBeEmpty()
@@ -92,7 +92,7 @@ class TripPlaceServiceTest :
 
             service(resolver).resolvePlaces("t1", START, END)
 
-            reporter.reports.single { it.code == IssueCode.PLACE_MISSING }.message shouldBe
+            reporter.reports.single { it.code == NotificationCode.PLACE_MISSING }.message shouldBe
                 "Trip t1 has no start and end city"
         }
 
@@ -124,8 +124,8 @@ class TripPlaceServiceTest :
 
             result shouldBe ReResolveResult(healed = 1, stillMissing = 0)
             reporter.resolved shouldContainExactly listOf(
-                IssueCode.PLACE_MISSING to "PLACE_MISSING:t1",
-                IssueCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
+                NotificationCode.PLACE_MISSING to "PLACE_MISSING:t1",
+                NotificationCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
             )
             transaction {
                 val row = VehicleTripEntity.findById("t1")!!
@@ -149,9 +149,9 @@ class TripPlaceServiceTest :
                 row.version shouldBe versionBefore
             }
             reporter.reports.map { it.code } shouldContainExactly listOf(
-                IssueCode.PLACE_LOOKUP_FAILED,
-                IssueCode.PLACE_LOOKUP_FAILED,
-                IssueCode.PLACE_MISSING,
+                NotificationCode.PLACE_LOOKUP_FAILED,
+                NotificationCode.PLACE_LOOKUP_FAILED,
+                NotificationCode.PLACE_MISSING,
             )
         }
 
@@ -161,7 +161,7 @@ class TripPlaceServiceTest :
             val result = service(FakePlaceResolver()).reResolvePlaceMissing()
 
             result shouldBe ReResolveResult(healed = 0, stillMissing = 1)
-            reporter.reports.single().code shouldBe IssueCode.PLACE_MISSING
+            reporter.reports.single().code shouldBe NotificationCode.PLACE_MISSING
         }
 
         "re-resolve only looks up the side that is missing" {

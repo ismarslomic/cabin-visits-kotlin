@@ -1554,7 +1554,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/IssueResponse"
+                    "$ref": "#/components/schemas/NotificationResponse"
                   }
                 }
               }
@@ -1654,7 +1654,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IssueUpdate"
+                "$ref": "#/components/schemas/NotificationUpdate"
               }
             }
           },
@@ -1706,7 +1706,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IssueResponse"
+                  "$ref": "#/components/schemas/NotificationResponse"
                 }
               }
             }
@@ -5216,9 +5216,9 @@
           }
         }
       },
-      "IssueResponse": {
+      "NotificationResponse": {
         "type": "object",
-        "title": "IssueResponse",
+        "title": "NotificationResponse",
         "required": [
           "id",
           "code",
@@ -5358,9 +5358,9 @@
           }
         }
       },
-      "IssueUpdate": {
+      "NotificationUpdate": {
         "type": "object",
-        "title": "IssueUpdate",
+        "title": "NotificationUpdate",
         "required": [
           "version",
           "read"

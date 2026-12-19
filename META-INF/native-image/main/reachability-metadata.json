@@ -3655,7 +3655,7 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueResponse",
+      "type": "no.slomic.smarthytte.notifications.NotificationResponse",
       "fields": [
         {
           "name": "Companion"
@@ -3663,10 +3663,10 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueResponse$$serializer"
+      "type": "no.slomic.smarthytte.notifications.NotificationResponse$$serializer"
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueResponse$Companion",
+      "type": "no.slomic.smarthytte.notifications.NotificationResponse$Companion",
       "methods": [
         {
           "name": "serializer",
@@ -3675,7 +3675,7 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueUpdate",
+      "type": "no.slomic.smarthytte.notifications.NotificationUpdate",
       "fields": [
         {
           "name": "Companion"
@@ -3683,10 +3683,10 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueUpdate$$serializer"
+      "type": "no.slomic.smarthytte.notifications.NotificationUpdate$$serializer"
     },
     {
-      "type": "no.slomic.smarthytte.issues.IssueUpdate$Companion",
+      "type": "no.slomic.smarthytte.notifications.NotificationUpdate$Companion",
       "methods": [
         {
           "name": "serializer",
@@ -3695,7 +3695,7 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.UnreadCountResponse",
+      "type": "no.slomic.smarthytte.notifications.UnreadCountResponse",
       "fields": [
         {
           "name": "Companion"
@@ -3703,10 +3703,10 @@
       ]
     },
     {
-      "type": "no.slomic.smarthytte.issues.UnreadCountResponse$$serializer"
+      "type": "no.slomic.smarthytte.notifications.UnreadCountResponse$$serializer"
     },
     {
-      "type": "no.slomic.smarthytte.issues.UnreadCountResponse$Companion",
+      "type": "no.slomic.smarthytte.notifications.UnreadCountResponse$Companion",
       "methods": [
         {
           "name": "serializer",

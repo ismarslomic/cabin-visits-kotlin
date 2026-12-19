@@ -15,8 +15,8 @@ import no.slomic.smarthytte.common.suspendReadTransaction
 import no.slomic.smarthytte.common.suspendTransaction
 import no.slomic.smarthytte.common.truncatedToMillis
 import no.slomic.smarthytte.guests.SqliteGuestRepository
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.properties.CalendarOutboxProperties
 import no.slomic.smarthytte.reservations.ReservationCreateOutcome
 import no.slomic.smarthytte.reservations.ReservationSystemService
@@ -51,7 +51,7 @@ class CalendarOutboxDrainTest :
         val reservations = SqliteReservationRepository()
         val outbox = CalendarOutbox()
         val gateway = FakeCalendarGateway()
-        val reporter = RecordingIssueReporter()
+        val reporter = RecordingTechnicalNotifier()
 
         // A bit after the rows were written, so they are due
         // The database keeps milliseconds
@@ -224,17 +224,17 @@ class CalendarOutboxDrainTest :
             gateway.onInsert = { _, _ -> failure(403, "forbiddenForNonOrganizer") }
             drain().drainOnce()
 
-            val report = reporter.reports.single { it.code == IssueCode.CALENDAR_PUSH_FAILED }
+            val report = reporter.reports.single { it.code == NotificationCode.CALENDAR_PUSH_FAILED }
             report.key shouldBe id
             report.message shouldContain "KEEP_AND_ALERT"
             report.message shouldContain "403 forbiddenForNonOrganizer"
-            reporter.resolved.filter { it.first == IssueCode.CALENDAR_PUSH_FAILED } shouldBe emptyList()
+            reporter.resolved.filter { it.first == NotificationCode.CALENDAR_PUSH_FAILED } shouldBe emptyList()
 
             now += 1.hours
             gateway.onInsert = { _, _ -> CalendarCallResult.Success }
             drain().drainOnce()
 
-            reporter.resolved shouldContain (IssueCode.CALENDAR_PUSH_FAILED to id)
+            reporter.resolved shouldContain (NotificationCode.CALENDAR_PUSH_FAILED to id)
         }
 
         "a give-up should resolve the push issue and leave the lost event issue" {
@@ -246,8 +246,8 @@ class CalendarOutboxDrainTest :
 
             drain().drainOnce()
 
-            reporter.resolved shouldContain (IssueCode.CALENDAR_PUSH_FAILED to id)
-            reporter.reports.last().code shouldBe IssueCode.CALENDAR_EVENT_LOST
+            reporter.resolved shouldContain (NotificationCode.CALENDAR_PUSH_FAILED to id)
+            reporter.reports.last().code shouldBe NotificationCode.CALENDAR_EVENT_LOST
             rows() shouldBe emptyList()
         }
 
@@ -255,12 +255,12 @@ class CalendarOutboxDrainTest :
             val id = create(10)
             gateway.onInsert = { _, _ -> failure(503) }
             drain().drainOnce()
-            reporter.reports.filter { it.code == IssueCode.CALENDAR_PUSH_FAILED } shouldBe emptyList()
+            reporter.reports.filter { it.code == NotificationCode.CALENDAR_PUSH_FAILED } shouldBe emptyList()
 
             now += 1.hours
             gateway.onInsert = { _, _ -> failure(403, "quotaExceeded") }
             drain().drainOnce()
-            reporter.reports.single { it.code == IssueCode.CALENDAR_PUSH_FAILED }.also {
+            reporter.reports.single { it.code == NotificationCode.CALENDAR_PUSH_FAILED }.also {
                 it.key shouldBe id
                 it.message shouldContain "RETRY_SLOWLY"
                 it.message shouldContain "403 quotaExceeded"
@@ -349,16 +349,16 @@ class CalendarOutboxDrainTest :
             now += 2.hours
             drain().drainOnce()
 
-            val report = reporter.reports.single { it.code == IssueCode.CALENDAR_OUTBOX_STUCK }
+            val report = reporter.reports.single { it.code == NotificationCode.CALENDAR_OUTBOX_STUCK }
             report.key shouldBe "outbox"
             report.message shouldContain "1 pending"
-            reporter.resolved shouldNotContain (IssueCode.CALENDAR_OUTBOX_STUCK to "outbox")
+            reporter.resolved shouldNotContain (NotificationCode.CALENDAR_OUTBOX_STUCK to "outbox")
 
             gateway.onInsert = { _, _ -> CalendarCallResult.Success }
             now += 3.minutes
             drain().drainOnce()
 
-            reporter.resolved shouldContain (IssueCode.CALENDAR_OUTBOX_STUCK to "outbox")
+            reporter.resolved shouldContain (NotificationCode.CALENDAR_OUTBOX_STUCK to "outbox")
         }
 
         "the outbox status should be empty without rows" {

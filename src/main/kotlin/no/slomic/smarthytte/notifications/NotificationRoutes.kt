@@ -1,6 +1,6 @@
 @file:OptIn(io.ktor.utils.io.ExperimentalKtorApi::class)
 
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.ktor.http.HttpStatusCode
 import io.ktor.openapi.GenericElement
@@ -31,40 +31,46 @@ private const val EXAMPLE_ISSUE_ID = 42
 private const val ISSUE_NOT_FOUND = "The issue does not exist"
 
 /** The operational problems for the admin. The service user (MagicMirror) gets 403: the messages are not for it. */
-fun Application.configureIssueRoutes(issueService: IssueService) {
+fun Application.configureNotificationRoutes(notificationService: NotificationService) {
     routing {
         authorized(AppRole.ADMIN) {
             get(ISSUES_PATH) {
                 val parameters = call.request.queryParameters
 
-                when (val result = issueService.list(parameters["read"], parameters["status"], parameters["limit"])) {
-                    is IssueListResult.Listed -> call.respond(result.issues.map { it.toResponse() })
+                when (
+                    val result = notificationService.list(
+                        parameters["read"],
+                        parameters["status"],
+                        parameters["limit"],
+                    )
+                ) {
+                    is NotificationListResult.Listed -> call.respond(result.issues.map { it.toResponse() })
 
-                    is IssueListResult.Invalid ->
+                    is NotificationListResult.Invalid ->
                         call.respond(HttpStatusCode.BadRequest, ApiError(ApiError.INVALID_REQUEST, result.message))
                 }
             }.describeListIssues()
 
             get(UNREAD_COUNT_PATH) {
-                call.respond(UnreadCountResponse(issueService.unreadCount()))
+                call.respond(UnreadCountResponse(notificationService.unreadCount()))
             }.describeUnreadCount()
 
             put(ISSUE_PATH) {
                 val actor = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
                 val id = call.parameters["id"]?.toLongOrNull()
                     ?: return@put call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, ISSUE_NOT_FOUND))
-                val update = when (val body = call.receiveJsonBody<IssueUpdate>()) {
+                val update = when (val body = call.receiveJsonBody<NotificationUpdate>()) {
                     is RequestBody.Ok -> body.value
                     else -> return@put call.respondApiBodyError(body)
                 }
 
-                when (val result = issueService.markRead(actor.id, id, update)) {
-                    is IssueUpdateResult.Updated -> call.respond(result.issue.toResponse())
+                when (val result = notificationService.markRead(actor.id, id, update)) {
+                    is NotificationUpdateResult.Updated -> call.respond(result.notification.toResponse())
 
-                    IssueUpdateResult.NotFound ->
+                    NotificationUpdateResult.NotFound ->
                         call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, ISSUE_NOT_FOUND))
 
-                    IssueUpdateResult.VersionMismatch -> call.respond(
+                    NotificationUpdateResult.VersionMismatch -> call.respond(
                         HttpStatusCode.PreconditionFailed,
                         ApiError(ApiError.VERSION_MISMATCH, "The issue has changed since the version in the body"),
                     )
@@ -92,9 +98,10 @@ private fun Route.describeListIssues() = describe {
             schema = JsonSchema(type = JsonType.STRING)
         }
         query("limit") {
-            description = "The most issues to return, from 1 to $MAX_ISSUE_LIMIT. Default $DEFAULT_ISSUE_LIMIT."
+            description =
+                "The most issues to return, from 1 to $MAX_NOTIFICATION_LIMIT. Default $DEFAULT_NOTIFICATION_LIMIT."
             required = false
-            example = GenericElement(DEFAULT_ISSUE_LIMIT)
+            example = GenericElement(DEFAULT_NOTIFICATION_LIMIT)
             schema = JsonSchema(type = JsonType.INTEGER)
         }
     }
@@ -143,7 +150,7 @@ private fun Route.describeUpdateIssue() = describe {
     requestBody {
         description = "The version the client read and the wanted read state."
         required = true
-        schema = jsonSchema<IssueUpdate>().allPropertiesRequired()
+        schema = jsonSchema<NotificationUpdate>().allPropertiesRequired()
     }
     responses {
         HttpStatusCode.OK { description = "The updated issue." }

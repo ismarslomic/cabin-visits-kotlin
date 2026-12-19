@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
@@ -17,14 +17,14 @@ import kotlin.time.Instant
 
 private val START = Instant.parse("2026-11-16T10:00:00Z")
 private const val ACTOR = "system"
-private val CODE = IssueCode.PLACE_MISSING
+private val CODE = NotificationCode.PLACE_MISSING
 private const val KEY = "PLACE_MISSING:1"
 
-class SqliteIssueRepositoryTest :
+class SqliteNotificationRepositoryTest :
     StringSpec({
         val testDbSetup = TestDbSetup()
         val clock = MutableClock(START)
-        val repository = SqliteIssueRepository(clock)
+        val repository = SqliteNotificationRepository(clock)
 
         beforeTest {
             testDbSetup.setupDb()
@@ -36,19 +36,19 @@ class SqliteIssueRepositoryTest :
         suspend fun record(message: String = "no city", causeType: String? = null, key: String = KEY) =
             repository.record(code = CODE, key = key, message = message, causeType = causeType, actor = ACTOR)
 
-        suspend fun find(key: String = KEY): Issue? = repository.findByCodeAndKey(CODE, key)
+        suspend fun find(key: String = KEY): Notification? = repository.findByCodeAndKey(CODE, key)
 
         fun markRead(at: Instant) {
-            transaction { IssueTable.update { it[readTime] = at } }
+            transaction { NotificationTable.update { it[readTime] = at } }
         }
 
         "record a new problem: insert it as an open, unread issue with count 1" {
             record(message = "no start city", causeType = "PlaceLookupException")
 
-            val issue = find().shouldNotBeNullIssue()
+            val issue = find().shouldNotBeNullNotification()
             issue.code shouldBe CODE
             issue.key shouldBe KEY
-            issue.status shouldBe IssueStatus.OPEN
+            issue.status shouldBe NotificationStatus.OPEN
             issue.message shouldBe "no start city"
             issue.causeType shouldBe "PlaceLookupException"
             issue.occurrenceCount shouldBe 1
@@ -57,24 +57,24 @@ class SqliteIssueRepositoryTest :
             issue.resolvedTime.shouldBeNull()
             issue.readTime.shouldBeNull()
             issue.version shouldBe 1
-            issue.severity shouldBe IssueSeverity.WARN
+            issue.severity shouldBe NotificationSeverity.WARN
         }
 
         "record a new problem: keep issues with the same code and different keys apart" {
             record(key = "PLACE_MISSING:1")
             record(key = "PLACE_MISSING:2")
 
-            transaction { IssueTable.selectAll().count() } shouldBe 2
+            transaction { NotificationTable.selectAll().count() } shouldBe 2
         }
 
         "record a new problem: write the actor as created_by and leave updated_by empty" {
             record()
 
             transaction {
-                val row = IssueTable.selectAll().single()
-                row[IssueTable.createdBy] shouldBe ACTOR
-                row[IssueTable.updatedBy].shouldBeNull()
-                row[IssueTable.updatedTime].shouldBeNull()
+                val row = NotificationTable.selectAll().single()
+                row[NotificationTable.createdBy] shouldBe ACTOR
+                row[NotificationTable.updatedBy].shouldBeNull()
+                row[NotificationTable.updatedTime].shouldBeNull()
             }
         }
 
@@ -84,13 +84,13 @@ class SqliteIssueRepositoryTest :
 
             record(message = "second", causeType = "IllegalStateException")
 
-            val issue = find().shouldNotBeNullIssue()
+            val issue = find().shouldNotBeNullNotification()
             issue.occurrenceCount shouldBe 2
             issue.message shouldBe "second"
             issue.causeType shouldBe "IllegalStateException"
             issue.firstOccurredTime shouldBe START
             issue.lastOccurredTime shouldBe START + 10.minutes
-            transaction { IssueTable.selectAll().count() } shouldBe 1
+            transaction { NotificationTable.selectAll().count() } shouldBe 1
         }
 
         "record a repeat of an open issue: keep readTime and version, so a read issue stays read" {
@@ -100,10 +100,10 @@ class SqliteIssueRepositoryTest :
 
             record()
 
-            val issue = find().shouldNotBeNullIssue()
+            val issue = find().shouldNotBeNullNotification()
             issue.readTime shouldBe START + 1.minutes
             issue.version shouldBe 1
-            issue.status shouldBe IssueStatus.OPEN
+            issue.status shouldBe NotificationStatus.OPEN
         }
 
         "resolve: set the issue to resolved with the time and bump the version" {
@@ -112,8 +112,8 @@ class SqliteIssueRepositoryTest :
 
             repository.resolve(CODE, KEY, ACTOR) shouldBe true
 
-            val issue = find().shouldNotBeNullIssue()
-            issue.status shouldBe IssueStatus.RESOLVED
+            val issue = find().shouldNotBeNullNotification()
+            issue.status shouldBe NotificationStatus.RESOLVED
             issue.resolvedTime shouldBe START + 5.minutes
             issue.version shouldBe 2
         }
@@ -124,13 +124,13 @@ class SqliteIssueRepositoryTest :
 
             repository.resolve(CODE, KEY, ACTOR)
 
-            find().shouldNotBeNullIssue().readTime shouldBe START + 1.minutes
+            find().shouldNotBeNullNotification().readTime shouldBe START + 1.minutes
         }
 
         "resolve: answer false and create no row when there is no issue" {
             repository.resolve(CODE, KEY, ACTOR) shouldBe false
 
-            transaction { IssueTable.selectAll().count() } shouldBe 0
+            transaction { NotificationTable.selectAll().count() } shouldBe 0
         }
 
         "resolve: answer false for an issue that is already resolved and leave it alone" {
@@ -149,8 +149,8 @@ class SqliteIssueRepositoryTest :
 
             repository.resolve(CODE, "PLACE_MISSING:1", ACTOR)
 
-            find("PLACE_MISSING:1").shouldNotBeNullIssue().status shouldBe IssueStatus.RESOLVED
-            find("PLACE_MISSING:2").shouldNotBeNullIssue().status shouldBe IssueStatus.OPEN
+            find("PLACE_MISSING:1").shouldNotBeNullNotification().status shouldBe NotificationStatus.RESOLVED
+            find("PLACE_MISSING:2").shouldNotBeNullNotification().status shouldBe NotificationStatus.OPEN
         }
 
         "record a repeat of a resolved issue: reopen the row as unread and clear the resolve time" {
@@ -161,15 +161,15 @@ class SqliteIssueRepositoryTest :
 
             record(message = "again")
 
-            val issue = find().shouldNotBeNullIssue()
-            issue.status shouldBe IssueStatus.OPEN
+            val issue = find().shouldNotBeNullNotification()
+            issue.status shouldBe NotificationStatus.OPEN
             issue.readTime.shouldBeNull()
             issue.resolvedTime.shouldBeNull()
             issue.occurrenceCount shouldBe 2
             issue.message shouldBe "again"
             issue.lastOccurredTime shouldBe START + 20.minutes
             issue.version shouldBe 3
-            transaction { IssueTable.selectAll().count() } shouldBe 1
+            transaction { NotificationTable.selectAll().count() } shouldBe 1
         }
 
         "find: return null when the issue does not exist" {
@@ -211,9 +211,9 @@ class SqliteIssueRepositoryTest :
 
             repository.list(true, null, 10).map { it.key } shouldBe listOf("read")
             repository.list(false, null, 10).map { it.key }.toSet() shouldBe setOf("unread", "resolved")
-            repository.list(null, IssueStatus.RESOLVED, 10).map { it.key } shouldBe listOf("resolved")
-            repository.list(false, IssueStatus.OPEN, 10).map { it.key } shouldBe listOf("unread")
-            repository.list(true, IssueStatus.RESOLVED, 10) shouldBe emptyList()
+            repository.list(null, NotificationStatus.RESOLVED, 10).map { it.key } shouldBe listOf("resolved")
+            repository.list(false, NotificationStatus.OPEN, 10).map { it.key } shouldBe listOf("unread")
+            repository.list(true, NotificationStatus.RESOLVED, 10) shouldBe emptyList()
         }
 
         "unread count: count only open issues that are not read" {
@@ -231,12 +231,12 @@ class SqliteIssueRepositoryTest :
             val id = checkNotNull(find()).id
             clock.current = START + 1.minutes
 
-            repository.setRead(id, 1, true, "admin") shouldBe IssueReadOutcome.Updated
+            repository.setRead(id, 1, true, "admin") shouldBe NotificationReadOutcome.Updated
 
             val issue = checkNotNull(repository.findById(id))
             issue.readTime shouldBe START + 1.minutes
             issue.version shouldBe 2
-            transaction { IssueTable.selectAll().single()[IssueTable.updatedBy] } shouldBe "admin"
+            transaction { NotificationTable.selectAll().single()[NotificationTable.updatedBy] } shouldBe "admin"
         }
 
         "set read: mark unread again" {
@@ -244,7 +244,7 @@ class SqliteIssueRepositoryTest :
             val id = checkNotNull(find()).id
             repository.setRead(id, 1, true, ACTOR)
 
-            repository.setRead(id, 2, false, ACTOR) shouldBe IssueReadOutcome.Updated
+            repository.setRead(id, 2, false, ACTOR) shouldBe NotificationReadOutcome.Updated
 
             val issue = checkNotNull(repository.findById(id))
             issue.readTime.shouldBeNull()
@@ -255,9 +255,9 @@ class SqliteIssueRepositoryTest :
             record()
             val id = checkNotNull(find()).id
 
-            repository.setRead(id, 1, false, ACTOR) shouldBe IssueReadOutcome.Unchanged
-            repository.setRead(id, 1, true, ACTOR) shouldBe IssueReadOutcome.Updated
-            repository.setRead(id, 2, true, ACTOR) shouldBe IssueReadOutcome.Unchanged
+            repository.setRead(id, 1, false, ACTOR) shouldBe NotificationReadOutcome.Unchanged
+            repository.setRead(id, 1, true, ACTOR) shouldBe NotificationReadOutcome.Updated
+            repository.setRead(id, 2, true, ACTOR) shouldBe NotificationReadOutcome.Unchanged
 
             checkNotNull(repository.findById(id)).version shouldBe 2
         }
@@ -266,8 +266,8 @@ class SqliteIssueRepositoryTest :
             record()
             val id = checkNotNull(find()).id
 
-            repository.setRead(id, 7, true, ACTOR) shouldBe IssueReadOutcome.VersionMismatch
-            repository.setRead(id + 1, 1, true, ACTOR) shouldBe IssueReadOutcome.NotFound
+            repository.setRead(id, 7, true, ACTOR) shouldBe NotificationReadOutcome.VersionMismatch
+            repository.setRead(id + 1, 1, true, ACTOR) shouldBe NotificationReadOutcome.NotFound
 
             checkNotNull(repository.findById(id)).readTime.shouldBeNull()
         }
@@ -277,28 +277,29 @@ class SqliteIssueRepositoryTest :
             repository.resolve(CODE, KEY, ACTOR)
             val issue = checkNotNull(find())
 
-            repository.setRead(issue.id, issue.version, true, ACTOR) shouldBe IssueReadOutcome.Updated
+            repository.setRead(issue.id, issue.version, true, ACTOR) shouldBe NotificationReadOutcome.Updated
 
-            checkNotNull(repository.findById(issue.id)).status shouldBe IssueStatus.RESOLVED
+            checkNotNull(repository.findById(issue.id)).status shouldBe NotificationStatus.RESOLVED
         }
 
         "resolve open before: resolve only open issues of the code that were last reported before the time" {
-            val approval = IssueCode.JLR_APPROVAL_REQUIRED
+            val approval = NotificationCode.JLR_APPROVAL_REQUIRED
             repository.record(approval, "old", "m", null, ACTOR)
             repository.record(approval, "done", "m", null, ACTOR)
             repository.resolve(approval, "done", ACTOR)
-            repository.record(IssueCode.JLR_AUTH_FAILED, "other", "m", null, ACTOR)
+            repository.record(NotificationCode.JLR_AUTH_FAILED, "other", "m", null, ACTOR)
             clock.current = START + 10.minutes
             repository.record(approval, "recent", "m", null, ACTOR)
             val cutoff = START + 5.minutes
 
             repository.resolveOpenBefore(approval, cutoff, ACTOR) shouldBe 1
 
-            repository.findByCodeAndKey(approval, "old")?.status shouldBe IssueStatus.RESOLVED
+            repository.findByCodeAndKey(approval, "old")?.status shouldBe NotificationStatus.RESOLVED
             repository.findByCodeAndKey(approval, "old")?.version shouldBe 2
             repository.findByCodeAndKey(approval, "done")?.version shouldBe 2
-            repository.findByCodeAndKey(approval, "recent")?.status shouldBe IssueStatus.OPEN
-            repository.findByCodeAndKey(IssueCode.JLR_AUTH_FAILED, "other")?.status shouldBe IssueStatus.OPEN
+            repository.findByCodeAndKey(approval, "recent")?.status shouldBe NotificationStatus.OPEN
+            repository.findByCodeAndKey(NotificationCode.JLR_AUTH_FAILED, "other")?.status shouldBe
+                NotificationStatus.OPEN
             repository.resolveOpenBefore(approval, cutoff, ACTOR) shouldBe 0
         }
 
@@ -316,14 +317,17 @@ class SqliteIssueRepositoryTest :
             repository.resolve(CODE, "resolved", ACTOR)
             repository.resolve(CODE, "read later", ACTOR)
             transaction {
-                IssueTable.update({ IssueTable.issueKey eq "read later" }) { it[readTime] = START + 1.hours }
+                NotificationTable.update({ NotificationTable.issueKey eq "read later" }) {
+                    it[readTime] =
+                        START + 1.hours
+                }
             }
 
             // "resolved" was resolved at START and never read, "read later" was read an hour after the resolve
             repository.deleteResolvedBefore(START + 1.minutes) shouldBe 1
             repository.deleteResolvedBefore(START + 1.hours) shouldBe 0
             repository.deleteResolvedBefore(START + 1.hours + 1.milliseconds) shouldBe 1
-            find("open").shouldNotBeNullIssue()
+            find("open").shouldNotBeNullNotification()
             find("resolved").shouldBeNull()
             find("read later").shouldBeNull()
         }
@@ -337,4 +341,6 @@ class SqliteIssueRepositoryTest :
         }
     })
 
-private fun Issue?.shouldNotBeNullIssue(): Issue = checkNotNull(this) { "Expected an issue, got null" }
+private fun Notification?.shouldNotBeNullNotification(): Notification = checkNotNull(this) {
+    "Expected an issue, got null"
+}

@@ -1,8 +1,8 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import kotlin.time.Instant
 
-enum class IssueStatus {
+enum class NotificationStatus {
     /** The problem is still there, or was reported again after it had been resolved. */
     OPEN,
 
@@ -11,11 +11,11 @@ enum class IssueStatus {
 }
 
 /** A stored operational problem, one per [code] and [key]. */
-data class Issue(
+data class Notification(
     val id: Long,
-    val code: IssueCode,
+    val code: NotificationCode,
     val key: String,
-    val status: IssueStatus,
+    val status: NotificationStatus,
     val message: String,
     val causeType: String?,
     val occurrenceCount: Int,
@@ -25,5 +25,5 @@ data class Issue(
     val readTime: Instant?,
     val version: Short,
 ) {
-    val severity: IssueSeverity get() = code.severity
+    val severity: NotificationSeverity get() = code.severity
 }

@@ -2,8 +2,8 @@ package no.slomic.smarthytte.calendar
 
 import io.ktor.http.HttpStatusCode
 import io.ktor.util.logging.KtorSimpleLogger
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.reservations.ReservationSystemService
 
 /** The result of pushing the changes of one reservation. */
@@ -29,7 +29,7 @@ private val badRequest = HttpStatusCode.BadRequest.value
 class CalendarEventPusher(
     private val gateway: CalendarGateway,
     private val reservationService: ReservationSystemService,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
 ) {
     /** Removes the event. A missing (`404`) or already deleted (`410`) event is success. */
     suspend fun delete(reservationId: String): PushOutcome = when (val result = gateway.delete(reservationId)) {
@@ -148,14 +148,14 @@ class CalendarEventPusher(
 
     /** The calendar matches the reservation (or the reservation is gone): an earlier give-up no longer applies. */
     private suspend fun done(reservationId: String): PushOutcome {
-        issueReporter.resolve(IssueCode.CALENDAR_EVENT_LOST, reservationId)
-        issueReporter.resolve(IssueCode.CALENDAR_EVENT_NOT_CREATABLE, reservationId)
+        technicalNotifier.resolve(NotificationCode.CALENDAR_EVENT_LOST, reservationId)
+        technicalNotifier.resolve(NotificationCode.CALENDAR_EVENT_NOT_CREATABLE, reservationId)
         return PushOutcome.Done
     }
 
     private suspend fun notCreatable(reservationId: String): PushOutcome {
-        issueReporter.report(
-            code = IssueCode.CALENDAR_EVENT_NOT_CREATABLE,
+        technicalNotifier.report(
+            code = NotificationCode.CALENDAR_EVENT_NOT_CREATABLE,
             key = reservationId,
             message = "The calendar event of reservation $reservationId cannot be created, its id is not accepted " +
                 "by Google Calendar",
@@ -164,8 +164,8 @@ class CalendarEventPusher(
     }
 
     private suspend fun terminal(reservationId: String, failure: CalendarCallResult.Failure): PushOutcome {
-        issueReporter.report(
-            code = IssueCode.CALENDAR_EVENT_LOST,
+        technicalNotifier.report(
+            code = NotificationCode.CALENDAR_EVENT_LOST,
             key = reservationId,
             message = "Gave up pushing reservation $reservationId to the calendar: " +
                 "${failure.status} ${failure.reason}. The calendar event differs from the reservation.",

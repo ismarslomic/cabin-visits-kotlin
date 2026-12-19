@@ -16,8 +16,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.properties.VehicleTripProperties
 import no.slomic.smarthytte.properties.VehicleTripPropertiesHolder
 import no.slomic.smarthytte.sync.checkpoint.SqliteSyncCheckpointRepository
@@ -86,7 +86,7 @@ private class Fixture(
     val authScript = ArrayDeque<Reply>()
     val apiScript = ArrayDeque<Reply>()
     val apiQueries = mutableListOf<Map<String, String>>()
-    val reporter = RecordingIssueReporter()
+    val reporter = RecordingTechnicalNotifier()
     val repository = SqliteVehicleTripRepository()
     val checkpoints = SyncCheckpointService(SqliteSyncCheckpointRepository())
 
@@ -102,7 +102,7 @@ private class Fixture(
         httpClient = client,
         signer = testSigner(clock),
         tokenRepository = FakeJlrTokenRepository("refresh-0"),
-        issueReporter = reporter,
+        technicalNotifier = reporter,
         clientId = "client-1",
         clock = clock,
         pause = { },
@@ -112,7 +112,7 @@ private class Fixture(
         syncCheckpointService = checkpoints,
         journeyClient = JlrJourneyClient(client, authService, "SAL0000000VIN0001"),
         tripPlaceService = TripPlaceService(resolver, repository, reporter),
-        issueReporter = reporter,
+        technicalNotifier = reporter,
         vehicleTripPropertiesHolder = VehicleTripPropertiesHolder(
             VehicleTripProperties(
                 filePath = getResourceFilePath("vehicleTrips.json"),
@@ -166,7 +166,7 @@ class VehicleTripServiceTest :
             trip.dataQuality shouldBe DataQuality.PLACE_MISSING
             trip.startCity.shouldBeNull()
             f.reporter.reports.map { it.code }.toSet() shouldBe
-                setOf(IssueCode.PLACE_LOOKUP_FAILED, IssueCode.PLACE_MISSING)
+                setOf(NotificationCode.PLACE_LOOKUP_FAILED, NotificationCode.PLACE_MISSING)
         }
 
         "a journey that is an archive trip is linked and the archive row keeps its values, without a place lookup" {
@@ -333,7 +333,7 @@ class VehicleTripServiceTest :
 
             f.service.fetchVehicleTrips()
 
-            f.reporter.reports.map { it.code } shouldContainExactly listOf(IssueCode.FETCH_FAILED)
+            f.reporter.reports.map { it.code } shouldContainExactly listOf(NotificationCode.FETCH_FAILED)
             f.repository.allVehicleTrips() shouldHaveSize 1
             f.checkpoints.checkpointForVehicleTrips().shouldBeNull()
 
@@ -419,9 +419,9 @@ class VehicleTripServiceTest :
             f.service.fetchVehicleTrips()
 
             f.reporter.resolved shouldContainAll listOf(
-                IssueCode.JLR_AUTH_FAILED to "JLR_AUTH_FAILED",
-                IssueCode.JLR_REQUEST_FAILED to "JLR_REQUEST_FAILED",
-                IssueCode.FETCH_FAILED to "FETCH_FAILED",
+                NotificationCode.JLR_AUTH_FAILED to "JLR_AUTH_FAILED",
+                NotificationCode.JLR_REQUEST_FAILED to "JLR_REQUEST_FAILED",
+                NotificationCode.FETCH_FAILED to "FETCH_FAILED",
             )
         }
 
@@ -432,7 +432,11 @@ class VehicleTripServiceTest :
             f.service.fetchVehicleTrips()
 
             f.reporter.resolved.map { it.first } shouldContainExactly
-                listOf(IssueCode.JLR_AUTH_FAILED, IssueCode.JLR_REQUEST_FAILED, IssueCode.FETCH_FAILED)
+                listOf(
+                    NotificationCode.JLR_AUTH_FAILED,
+                    NotificationCode.JLR_REQUEST_FAILED,
+                    NotificationCode.FETCH_FAILED,
+                )
         }
 
         "a rejected login is reported as JLR_AUTH_FAILED and does not escape" {
@@ -442,7 +446,7 @@ class VehicleTripServiceTest :
 
             f.service.fetchVehicleTrips()
 
-            f.reporter.reports.map { it.code } shouldContainExactly listOf(IssueCode.JLR_AUTH_FAILED)
+            f.reporter.reports.map { it.code } shouldContainExactly listOf(NotificationCode.JLR_AUTH_FAILED)
             f.reporter.resolved.shouldBeEmpty()
             f.service.isFetchDue(NOW) shouldBe true
         }
@@ -453,7 +457,7 @@ class VehicleTripServiceTest :
 
             f.service.fetchVehicleTrips()
 
-            f.reporter.reports.map { it.code } shouldContainExactly listOf(IssueCode.JLR_REQUEST_FAILED)
+            f.reporter.reports.map { it.code } shouldContainExactly listOf(NotificationCode.JLR_REQUEST_FAILED)
             f.reporter.resolved.shouldBeEmpty()
             f.service.isFetchDue(NOW) shouldBe true
         }
@@ -467,7 +471,7 @@ class VehicleTripServiceTest :
 
             f.service.fetchVehicleTrips()
 
-            f.reporter.reports.map { it.code } shouldContainExactly listOf(IssueCode.FETCH_FAILED)
+            f.reporter.reports.map { it.code } shouldContainExactly listOf(NotificationCode.FETCH_FAILED)
             f.checkpoints.checkpointForVehicleTrips().shouldBeNull()
         }
 

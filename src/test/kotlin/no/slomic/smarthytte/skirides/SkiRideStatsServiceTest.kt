@@ -16,8 +16,8 @@ import kotlinx.datetime.LocalDate
 import no.slomic.smarthytte.auth.testGuest
 import no.slomic.smarthytte.common.PersistenceResult
 import no.slomic.smarthytte.guests.SqliteGuestRepository
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.sync.checkpoint.SqliteSyncCheckpointRepository
 import no.slomic.smarthytte.sync.checkpoint.SyncCheckpointService
 import no.slomic.smarthytte.utils.TestDbSetup
@@ -35,9 +35,9 @@ private val KARI = DayEntry(1002, 2500)
 private val FRIEND = DayEntry(9001, 3100)
 private val PRIVATE_PER = DayEntry(1003, null, isPrivate = true)
 private val ALL_FETCH_CODES = listOf(
-    IssueCode.SKI_RIDE_STATS_AUTH_FAILED,
-    IssueCode.SKI_RIDE_STATS_REQUEST_FAILED,
-    IssueCode.SKI_RIDE_STATS_FETCH_FAILED,
+    NotificationCode.SKI_RIDE_STATS_AUTH_FAILED,
+    NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED,
+    NotificationCode.SKI_RIDE_STATS_FETCH_FAILED,
 )
 
 class SkiRideStatsServiceTest :
@@ -204,8 +204,9 @@ class SkiRideStatsServiceTest :
 
                 f.storedRows() shouldHaveSize 2
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-11")
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_SEASONS_FAILED
-                f.reporter.resolved.map { it.first }.contains(IssueCode.SKI_RIDE_STATS_SEASONS_FAILED) shouldBe false
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED
+                f.reporter.resolved.map { it.first }.contains(NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED) shouldBe
+                    false
                 f.seasonRepository.all().shouldBeEmpty()
                 f.server.periodsCalls shouldBe 1
 
@@ -215,7 +216,7 @@ class SkiRideStatsServiceTest :
 
                 f.seasonRepository.all() shouldHaveSize 1
                 f.reporter.resolved shouldContain
-                    (IssueCode.SKI_RIDE_STATS_SEASONS_FAILED to "SKI_RIDE_STATS_SEASONS_FAILED")
+                    (NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED to "SKI_RIDE_STATS_SEASONS_FAILED")
             }
 
             should("not ask for a season that the list does not have in the next pass") {
@@ -251,7 +252,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchSkiRideStats()
 
                 val report = f.reporter.reports.single()
-                report.code shouldBe IssueCode.SKI_RIDE_STATS_FETCH_FAILED
+                report.code shouldBe NotificationCode.SKI_RIDE_STATS_FETCH_FAILED
                 report.message shouldContainText "IllegalStateException"
                 report.message shouldNotContain "secret detail"
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-12")
@@ -270,12 +271,12 @@ class SkiRideStatsServiceTest :
                 f.server.dayCalls shouldContainExactly listOf("2026-12-10", "2026-12-11")
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-10")
                 val report = f.reporter.reports.single()
-                report.code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                report.code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
                 report.key shouldBe "SKI_RIDE_STATS_REQUEST_FAILED"
                 report.message shouldContainText "status=403"
                 // Only the seasons issue, after the periods call of the pass. The fetch issues stay open
                 f.reporter.resolved.map { it.first } shouldContainExactly
-                    listOf(IssueCode.SKI_RIDE_STATS_SEASONS_FAILED)
+                    listOf(NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED)
             }
 
             should("resolve the three fetch issues after a pass that succeeds") {
@@ -297,7 +298,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchSkiRideStats()
 
                 val report = f.reporter.reports.single()
-                report.code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                report.code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
                 report.message shouldNotContain "secret"
                 report.message shouldContainText "could not be read"
                 // The parse error holds a piece of the body, so it is not the cause that the reporter logs
@@ -312,7 +313,7 @@ class SkiRideStatsServiceTest :
 
                 f.service.fetchSkiRideStats()
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
                 f.storedRows().shouldBeEmpty()
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-12")
             }
@@ -325,7 +326,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchSkiRideStats()
                 f.service.fetchSkiRideStats()
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_AUTH_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_AUTH_FAILED
                 f.server.tokenCalls shouldHaveSize 1
                 f.server.dayCalls.shouldBeEmpty()
             }
@@ -389,7 +390,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchSkiRideStats()
                 f.service.keepLoginAlive()
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_AUTH_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_AUTH_FAILED
                 f.reporter.resolved.shouldBeEmpty()
             }
 
@@ -402,7 +403,7 @@ class SkiRideStatsServiceTest :
                 f.server.tokenCalls shouldHaveSize 1
                 f.server.dayCalls.shouldBeEmpty()
                 f.reporter.resolved shouldContainExactly
-                    listOf(IssueCode.SKI_RIDE_STATS_AUTH_FAILED to "SKI_RIDE_STATS_AUTH_FAILED")
+                    listOf(NotificationCode.SKI_RIDE_STATS_AUTH_FAILED to "SKI_RIDE_STATS_AUTH_FAILED")
             }
 
             should("do nothing when the sync is disabled") {
@@ -420,7 +421,7 @@ class SkiRideStatsServiceTest :
                 f.service.keepLoginAlive()
                 f.service.keepLoginAlive()
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_AUTH_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_AUTH_FAILED
                 f.server.tokenCalls shouldHaveSize 1
             }
 
@@ -430,7 +431,7 @@ class SkiRideStatsServiceTest :
 
                 f.service.keepLoginAlive()
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
             }
         }
 
@@ -557,7 +558,7 @@ class SkiRideStatsServiceTest :
                 f.service.fetchHistory() shouldBe false
 
                 f.checkpoints.checkpointForSkiRideStats() shouldBe date("2026-12-04")
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
             }
 
             should("report false and an issue when the periods call fails") {
@@ -566,7 +567,7 @@ class SkiRideStatsServiceTest :
 
                 f.service.fetchHistory() shouldBe false
 
-                f.reporter.reports.single().code shouldBe IssueCode.SKI_RIDE_STATS_REQUEST_FAILED
+                f.reporter.reports.single().code shouldBe NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED
                 f.server.dayCalls.shouldBeEmpty()
             }
 

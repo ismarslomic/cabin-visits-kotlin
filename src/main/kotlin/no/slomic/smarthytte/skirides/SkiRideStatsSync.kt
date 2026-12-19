@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import no.slomic.smarthytte.common.runCatchingLogged
 import no.slomic.smarthytte.guests.GuestQueryService
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.properties.SkiRideStatsProperties
 import no.slomic.smarthytte.skirides.client.SkiRideAuthService
 import no.slomic.smarthytte.skirides.client.SkiRideStatsClient
@@ -27,7 +27,7 @@ fun createSkiRideStatsService(
     properties: SkiRideStatsProperties,
     httpClient: HttpClient,
     syncCheckpointService: SyncCheckpointService,
-    issueReporter: IssueReporter,
+    technicalNotifier: TechnicalNotifier,
     guestQueryService: GuestQueryService,
 ): SkiRideStatsService {
     val settings = properties.toSyncSettings()
@@ -52,7 +52,7 @@ fun createSkiRideStatsService(
         dayStatRepository = SqliteSkiRideDayStatRepository(),
         seasonRepository = SqliteSkiRideSeasonRepository(),
         syncCheckpointService = syncCheckpointService,
-        issueReporter = issueReporter,
+        technicalNotifier = technicalNotifier,
         settings = settings,
     )
 }
