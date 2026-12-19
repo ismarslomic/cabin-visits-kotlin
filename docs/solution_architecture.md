@@ -563,8 +563,8 @@ resolves when the reservation succeeds on a later pass, or when it no longer exi
 Problems that need an admin (a login to approve, a place that could not be found, a calendar event that differs from the
 reservation) are reported through `TechnicalNotifier`, not only logged. `PersistingTechnicalNotifier` logs the problem
 first and then stores it as a `TECHNICAL` notification for every admin at that time, so a caller never logs the same event
-itself. Storing never fails the caller. The same tables will carry `FUNCTIONAL` messages to chosen users later (step 2 of
-`.claude/plans/notifications.md`). The cabin-app shows them as one inbox with a read state per user.
+itself. Storing never fails the caller. The same tables carry `FUNCTIONAL` messages to chosen users, published through
+`FunctionalNotifier` (see below). The cabin-app shows them as one inbox with a read state per user.
 
 ```mermaid
 flowchart LR
@@ -595,11 +595,18 @@ stateDiagram-v2
     RESOLVED --> OPEN_UNREAD: report again (reopened, every recipient's readTime cleared)
 ```
 
+A functional message is published through `PersistingFunctionalNotifier.publish(code, key, message, recipients)`, which logs it
+and stores it for the guests that `recipients` (`Family`, `AllGuests`, `Guests(ids)`, `Admins`) stand for at that time, resolved
+through `GuestQueryService`. It has status `OPEN`, count 1 and no cause. A publish for a code and key that already exist does
+nothing, so a repeated sync does not notify twice, and the recipients are not changed. A publish whose recipients resolve to
+nobody stores nothing, so the key stays free for a later publish. Each notifier rejects a code of the
+other category. No producer publishes functional messages yet.
+
 The diagram shows one recipient. The recipient `version` goes up when that recipient's read state changes (mark read or
 unread, `mark-all-read`, or a reopen that clears it), not when the problem repeats or is resolved, so `PUT
 /api/notifications/{id}` with an old `version` gives 412. A resolved notification can still be unread; only `OPEN` unread
 notifications count in `GET /api/notifications/unread-count`. A resolved technical notification is deleted 30 days after it
-was resolved, whether it was read or not.
+was resolved, whether it was read or not, and a functional one 30 days after it was created.
 
 | Code | Severity | Key | Reported when |
 |------|----------|-----|---------------|
@@ -622,7 +629,8 @@ was resolved, whether it was read or not.
   `JlrAuthService` resolves it when the login ends, this is the fallback for a login that was cut off, for example by a
   restart.
 - It deletes a `RESOLVED` technical notification 30 days after `resolvedTime`, read or not: a read after the resolve does
-  not extend it. Its recipient rows are deleted in the same transaction. An `OPEN` notification is never deleted.
+  not extend it. An `OPEN` technical notification is never deleted. It deletes a functional notification 30 days after it
+  was created, read or not. The recipient rows are deleted in the same transaction.
 
 The severity is read from `NotificationCode` and is not stored. Code names are stored in the `notification` table, so a
 name can not be changed without a data migration. See "Notifications in the app" in `DEVELOPER.md` for what a message may

@@ -189,7 +189,8 @@ erDiagram
 ### notification
 
 - `category` is `TECHNICAL` (an operational problem, recipients are the admins) or `FUNCTIONAL` (a message to chosen users). `status`,
-  `resolved_time`, `occurrence_count` and `cause_type` are used by technical rows. A functional row has status `OPEN`, count 1 and no cause.
+  `resolved_time`, `occurrence_count` and `cause_type` are used by technical rows. A functional row has status `OPEN`, count 1 and no cause,
+  and a publish for an existing `(code, notification_key)`, or one without recipients, does nothing.
 - `code` is the name of a `NotificationCode`, so a code can not be renamed without a data migration.
 - `notification_key` is the dedupe key (`PLACE_MISSING:<tripId>`, `JLR_APPROVAL_REQUIRED`). `key` is a SQL keyword.
 - `cause_type` is the class name of the exception, the only data taken from it (no message, no stack trace). `message` is
@@ -202,7 +203,7 @@ erDiagram
   an open problem adds none, and a reopen clears the `read_time` of the existing rows. `created_by` is `system`, a mark-read writes the
   caller's guest id in `updated_by`.
 - Retention: an hourly job deletes a `RESOLVED` technical row 30 days after `resolved_time` (read or not, a read does not extend
-  it). An `OPEN` row is never deleted. The job deletes the recipient rows explicitly in the same transaction, so it does not depend on the
+  it) and a functional row 30 days after `first_occurred_time` (its creation). An `OPEN` technical row is never deleted. The job deletes the recipient rows explicitly in the same transaction, so it does not depend on the
   `on delete cascade` of the foreign key. The same job resolves an `OPEN` `JLR_APPROVAL_REQUIRED` row
   that was last reported more than 15 minutes ago.
 - Time columns are ISO instants in UTC. Unique index on `(code, notification_key)`, index on `(status, resolved_time)`, and on

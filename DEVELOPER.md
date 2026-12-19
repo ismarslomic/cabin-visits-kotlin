@@ -439,7 +439,11 @@ stored in the database or logged.
   existing recipients. An hourly `NotificationCleanup` task (around the clock) deletes a resolved technical notification 30 days after
   `resolvedTime` (a read does not extend it), never an open one, and resolves a `JLR_APPROVAL_REQUIRED` notification that is older than
   15 minutes (the fallback for a cut-off login). Messages are Norwegian. The rules for a producer (key, message, resolve) are in the KDoc of
-  `NotificationCode` and `TechnicalNotifier`. Because the message is stored and returned, it must be safe to store: status codes, error codes
+  `NotificationCode` and `TechnicalNotifier`. Functional messages ("new ski stats has arrived") are published through
+  `FunctionalNotifier.publish(code, key, message, recipients)` to `Family`, `AllGuests`, `Guests(ids)` or `Admins`, resolved to guests once at
+  publish time. A publish is idempotent per code and key (the key must identify the event, e.g. `SKI_RIDE_STATS_NEW:2026-12-19`), so a repeated
+  sync does not notify twice (a publish that resolves to no recipient stores nothing), and the same cleanup deletes a functional notification 30 days after it was created, read or not. Each interface
+  rejects a code of the other category. Because the message is stored and returned, it must be safe to store: status codes, error codes
   and class names, never a response body, a URL, a token or a key (the JLR device login is the one exception).
 
 #### Ski ride stats (drop height per day)
