@@ -152,8 +152,8 @@ class JlrAuthService(
         technicalNotifier.report(
             code = NotificationCode.JLR_APPROVAL_REQUIRED,
             key = APPROVAL_ISSUE_KEY,
-            message = "Approve the JLR login at $link with code ${authorization.userCode} " +
-                "within ${authorization.expiresIn / SECONDS_PER_MINUTE} minutes",
+            message = "Godkjenn JLR-innloggingen på $link med koden ${authorization.userCode} " +
+                "innen ${authorization.expiresIn / SECONDS_PER_MINUTE} minutter",
         )
         return try {
             pollForApproval(authorization, verifier).also {

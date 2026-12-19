@@ -83,7 +83,7 @@ class TripPlaceServiceTest :
                 NotificationCode.PLACE_LOOKUP_FAILED to "PLACE_LOOKUP_FAILED:t1",
                 NotificationCode.PLACE_MISSING to "PLACE_MISSING:t1",
             )
-            reporter.reports[1].message shouldBe "Trip t1 has no end city"
+            reporter.reports[1].message shouldBe "Turen t1 mangler sluttby"
             reporter.resolved.shouldBeEmpty()
         }
 
@@ -93,7 +93,7 @@ class TripPlaceServiceTest :
             service(resolver).resolvePlaces("t1", START, END)
 
             reporter.reports.single { it.code == NotificationCode.PLACE_MISSING }.message shouldBe
-                "Trip t1 has no start and end city"
+                "Turen t1 mangler start- og sluttby"
         }
 
         "resolve places does not look up a side that already has city and address" {

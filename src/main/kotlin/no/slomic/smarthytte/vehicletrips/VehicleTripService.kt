@@ -178,7 +178,7 @@ class VehicleTripService(
         technicalNotifier.report(
             code = code,
             key = code.name,
-            message = "Fetching vehicle trips failed: ${e.message}",
+            message = "Henting av kjøreturer feilet: ${e.message}",
             cause = e,
         )
     }

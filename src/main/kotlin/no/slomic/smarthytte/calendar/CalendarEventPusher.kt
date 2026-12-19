@@ -157,8 +157,8 @@ class CalendarEventPusher(
         technicalNotifier.report(
             code = NotificationCode.CALENDAR_EVENT_NOT_CREATABLE,
             key = reservationId,
-            message = "The calendar event of reservation $reservationId cannot be created, its id is not accepted " +
-                "by Google Calendar",
+            message = "Kalenderhendelsen for reservasjon $reservationId kan ikke opprettes, Google Kalender godtar " +
+                "ikke id-en",
         )
         return PushOutcome.Done
     }
@@ -167,8 +167,8 @@ class CalendarEventPusher(
         technicalNotifier.report(
             code = NotificationCode.CALENDAR_EVENT_LOST,
             key = reservationId,
-            message = "Gave up pushing reservation $reservationId to the calendar: " +
-                "${failure.status} ${failure.reason}. The calendar event differs from the reservation.",
+            message = "Ga opp å sende reservasjon $reservationId til kalenderen: " +
+                "${failure.status} ${failure.reason}. Kalenderhendelsen avviker fra reservasjonen.",
         )
         return PushOutcome.Done
     }

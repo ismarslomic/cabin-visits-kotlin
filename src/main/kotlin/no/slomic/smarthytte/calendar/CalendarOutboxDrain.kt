@@ -76,7 +76,7 @@ class CalendarOutboxDrain(
                     technicalNotifier.report(
                         code = NotificationCode.CALENDAR_PUSH_FAILED,
                         key = reservationId,
-                        message = "The calendar push of reservation $reservationId needs attention " +
+                        message = "Kalenderoppdateringen for reservasjon $reservationId trenger oppfølging " +
                             "(${action.name}): ${failure.status} ${failure.reason}",
                     )
                 } else {
@@ -105,7 +105,7 @@ class CalendarOutboxDrain(
             technicalNotifier.report(
                 code = NotificationCode.CALENDAR_OUTBOX_STUCK,
                 key = OUTBOX_ISSUE_KEY,
-                message = "The calendar outbox has stuck rows: ${status.pending} pending, the oldest has waited " +
+                message = "Kalenderkøen har fastlåste rader: ${status.pending} venter, den eldste har ventet " +
                     "$oldestAge s",
             )
         } else {

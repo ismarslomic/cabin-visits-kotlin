@@ -272,7 +272,7 @@ private suspend fun <T> TechnicalNotifier.reportFailureOf(reservationId: String,
     report(
         code = NotificationCode.CHECK_IN_OUT_FAILED,
         key = reservationId,
-        message = "Could not derive the check-in/out of reservation $reservationId",
+        message = "Kunne ikke utlede inn-/utsjekk for reservasjon $reservationId",
         cause = e,
     )
     throw e

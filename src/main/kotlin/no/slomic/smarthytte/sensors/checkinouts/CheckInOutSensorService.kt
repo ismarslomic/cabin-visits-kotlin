@@ -79,7 +79,7 @@ class CheckInOutSensorService(
             technicalNotifier.report(
                 code = NotificationCode.SENSOR_FETCH_FAILED,
                 key = SENSOR_ISSUE_KEY,
-                message = "Could not fetch and store the check in/out sensor data",
+                message = "Kunne ikke hente og lagre data fra inn-/utsjekkssensoren",
                 cause = failure,
             )
         }

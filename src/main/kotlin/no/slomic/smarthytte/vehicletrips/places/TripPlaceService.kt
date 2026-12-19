@@ -45,7 +45,7 @@ class TripPlaceService(
             DataQuality.PLACE_MISSING -> technicalNotifier.report(
                 code = NotificationCode.PLACE_MISSING,
                 key = issueKey(NotificationCode.PLACE_MISSING, tripId),
-                message = "Trip $tripId has no ${missingSides(places)} city",
+                message = "Turen $tripId mangler ${missingSides(places)}by",
             )
 
             // Complete places: neither the missing city nor an earlier failed lookup is a problem any more
@@ -98,7 +98,7 @@ class TripPlaceService(
         technicalNotifier.report(
             code = NotificationCode.PLACE_LOOKUP_FAILED,
             key = issueKey(NotificationCode.PLACE_LOOKUP_FAILED, tripId),
-            message = "Place lookup failed for trip $tripId: ${e.message}",
+            message = "Stedsoppslag feilet for turen $tripId: ${e.message}",
             cause = e,
         )
         null
@@ -113,8 +113,8 @@ private fun TripPlaces.endPlace(): Place? =
 
 private fun missingSides(places: TripPlaces): String = listOfNotNull(
     "start".takeIf { places.startCity == null },
-    "end".takeIf { places.endCity == null },
-).joinToString(" and ")
+    "slutt".takeIf { places.endCity == null },
+).joinToString("- og ")
 
 /** The dedupe key of a problem of one trip, e.g. `PLACE_MISSING:1765000000000`. */
 private fun issueKey(code: NotificationCode, tripId: String) = "$code:$tripId"

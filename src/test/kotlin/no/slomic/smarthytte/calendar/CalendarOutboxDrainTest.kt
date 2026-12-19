@@ -351,7 +351,7 @@ class CalendarOutboxDrainTest :
 
             val report = reporter.reports.single { it.code == NotificationCode.CALENDAR_OUTBOX_STUCK }
             report.key shouldBe "outbox"
-            report.message shouldContain "1 pending"
+            report.message shouldContain "1 venter"
             reporter.resolved shouldNotContain (NotificationCode.CALENDAR_OUTBOX_STUCK to "outbox")
 
             gateway.onInsert = { _, _ -> CalendarCallResult.Success }

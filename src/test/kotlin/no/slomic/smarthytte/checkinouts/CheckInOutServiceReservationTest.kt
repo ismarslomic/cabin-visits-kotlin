@@ -112,7 +112,7 @@ class CheckInOutServiceReservationTest :
             val report = reporter.reports.single()
             report.code shouldBe NotificationCode.CHECK_IN_OUT_FAILED
             report.key shouldBe "broken"
-            report.message shouldBe "Could not derive the check-in/out of reservation broken"
+            report.message shouldBe "Kunne ikke utlede inn-/utsjekk for reservasjon broken"
             report.cause?.let { it::class.simpleName } shouldBe "IllegalStateException"
             reporter.resolved shouldBe emptyList()
 

@@ -222,7 +222,7 @@ class CheckInOutSensorServiceTest :
             val report = reporter.reports.single()
             report.code shouldBe NotificationCode.SENSOR_FETCH_FAILED
             report.key shouldBe "sensor"
-            report.message shouldBe "Could not fetch and store the check in/out sensor data"
+            report.message shouldBe "Kunne ikke hente og lagre data fra inn-/utsjekkssensoren"
             report.cause?.let { it::class.simpleName } shouldBe "IllegalStateException"
             reporter.resolved.shouldBeEmpty()
         }

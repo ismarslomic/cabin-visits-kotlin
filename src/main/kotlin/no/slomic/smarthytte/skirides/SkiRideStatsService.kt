@@ -70,7 +70,7 @@ private suspend fun TechnicalNotifier.resolveSeasonsFailed() {
 }
 
 private suspend fun TechnicalNotifier.reportFetch(code: NotificationCode, reason: String?, cause: Throwable) {
-    report(code = code, key = code.name, message = "Fetching ski ride stats failed: $reason", cause = cause)
+    report(code = code, key = code.name, message = "Henting av skistatistikk feilet: $reason", cause = cause)
 }
 
 /**
@@ -283,7 +283,7 @@ class SkiRideStatsService(
             technicalNotifier.report(
                 code = code,
                 key = code.name,
-                message = "Updating the ski ride seasons failed, tried again in the next pass: ${e.message}",
+                message = "Oppdatering av skisesongene feilet, prøver igjen i neste runde: ${e.message}",
                 cause = e,
             )
         }

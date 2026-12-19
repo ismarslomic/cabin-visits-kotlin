@@ -184,7 +184,7 @@ class CalendarEventPusherTest :
 
             reporter.reports.map { it.code to it.key } shouldBe
                 List(2) { NotificationCode.CALENDAR_EVENT_NOT_CREATABLE to LEGACY_ID }
-            reporter.reports.first().message shouldContain "cannot be created"
+            reporter.reports.first().message shouldContain "kan ikke opprettes"
             reporter.resolved shouldBe emptyList()
         }
 
