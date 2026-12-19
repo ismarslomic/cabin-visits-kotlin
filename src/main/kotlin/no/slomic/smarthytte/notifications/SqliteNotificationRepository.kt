@@ -163,7 +163,7 @@ class SqliteNotificationRepository(private val clock: Clock = Clock.System) : No
             }
         }
 
-    // The recipients are deleted here, not by the foreign key: the app opens SQLite without the foreign_keys pragma
+    // The recipients are deleted here as well as by the cascade of the foreign key, so this does not depend on it
     override suspend fun deleteResolvedBefore(cutoff: Instant): Int = suspendTransaction {
         val limit = cutoff.truncatedToMillis()
         val expiredIds = NotificationTable.select(NotificationTable.id)

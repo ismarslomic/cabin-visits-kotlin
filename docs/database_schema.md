@@ -12,10 +12,11 @@ erDiagram
         string next_attempt_time
     }
 
-    issue {
+    notification {
         integer id PK
-        string code "IssueCode name, stored data"
-        string issue_key "unique with code"
+        string category "TECHNICAL or FUNCTIONAL"
+        string code "NotificationCode name, stored data"
+        string notification_key "unique with code"
         string status "OPEN or RESOLVED"
         string message
         string cause_type "class name only"
@@ -23,7 +24,17 @@ erDiagram
         string first_occurred_time
         string last_occurred_time
         string resolved_time
-        string read_time
+        string created_time
+        string updated_time
+        string created_by
+        string updated_by
+        smallint version
+    }
+
+    notification_recipient {
+        integer notification_id PK
+        string guest_id PK
+        string read_time "null = unread"
         string created_time
         string updated_time
         string created_by
@@ -143,7 +154,8 @@ erDiagram
 | **check_in_out_sensor** | Stores sensor data for check-in and check-out events, including timestamps and status.                           | raw           |
 | **guest**               | Stores unique guest profiles, including name, contact details, and external identifiers.                         | raw           |
 | **guest_avatar**        | Stores the JPEG avatar of a guest (at most one per guest, deleted with the guest).                               | raw           |
-| **issue**               | Operational problems reported through `IssueReporter`, one row per `code` and `issue_key`. A repeat of an open problem updates the row (count, last time, message), a repeat of a resolved one reopens it as unread. `status` (set by the code) and `read_time` (set by the admin) are separate. The severity is not stored, it comes from the code, and `version` changes only when `status` or `read_time` changes. See [issue](#issue). | internal      |
+| **notification**        | Technical problems reported through `TechnicalNotifier` (and later functional messages), one row per `code` and `notification_key`. A repeat of an open problem updates the row (count, last time, message), a repeat of a resolved one reopens it. The severity is not stored, it comes from the code. See [notification](#notification). | internal      |
+| **notification_recipient** | Who gets a notification and whether they have read it: one row per notification and guest, fixed when the notification is created. `read_time` null means unread, and `version` changes only when `read_time` changes. See [notification](#notification). | internal      |
 | **jlr_token**           | The rotating refresh token of the JLR Data Hub login (one row, `id` = 1). A secret kept as plain text, so the DB file and its backups are as sensitive as the private key. Internal, no audit columns. | internal      |
 | **reservation**         | Stores cabin reservations, including planned start/end times and calculated actual check-in and check-out times. | raw + derived |
 | **reservation_guest**   | Links reservations with guests in a many-to-many relationship. `from_date`/`to_date` (ISO dates, both inclusive) are the guest's own stay when it is shorter than the reservation; null means the guest follows the reservation. | derived       |
@@ -174,18 +186,28 @@ erDiagram
 - `source_updated_time` is `updatedAtUtc` of the response. A refetch of an unchanged day changes nothing and keeps the `version`.
 - The checkpoint is the row `ski_ride_stats` of `sync_checkpoint` (a date): every day up to and including it is final.
 
-### issue
+### notification
 
-- `code` is the name of an `IssueCode`, so a code can not be renamed without a data migration.
-- `issue_key` is the dedupe key (`PLACE_MISSING:<tripId>`, `JLR_APPROVAL_REQUIRED`). `key` is a SQL keyword.
+- `category` is `TECHNICAL` (an operational problem, recipients are the admins) or `FUNCTIONAL` (a message to chosen users). `status`,
+  `resolved_time`, `occurrence_count` and `cause_type` are used by technical rows. A functional row has status `OPEN`, count 1 and no cause.
+- `code` is the name of a `NotificationCode`, so a code can not be renamed without a data migration.
+- `notification_key` is the dedupe key (`PLACE_MISSING:<tripId>`, `JLR_APPROVAL_REQUIRED`). `key` is a SQL keyword.
 - `cause_type` is the class name of the exception, the only data taken from it (no message, no stack trace). `message` is
-  the text passed to `IssueReporter.report`, written to be safe to store: status codes, error codes and class names, never a
-  response body, URL, token or key. The one exception is the JLR device approval link and user code, which expire after 15
-  minutes.
-- Retention: an hourly job deletes a `RESOLVED` row 30 days after the later of `resolved_time` and `read_time` (read or
-  not). An `OPEN` row is never deleted. The same job resolves an `OPEN` `JLR_APPROVAL_REQUIRED` row that was last reported
-  more than 15 minutes ago.
-- Time columns are ISO instants in UTC. Unique index on `(code, issue_key)`, index on `(status, read_time)`.
+  the Norwegian text passed to `TechnicalNotifier.report`, written to be safe to store: status codes, error codes and class
+  names, never a response body, URL, token or key. The one exception is the JLR device approval link and user code, which
+  expire after 15 minutes. Rows that were migrated from the old `issue` table keep their English text.
+- `notification.version` changes when the status changes. `notification_recipient.version` is the one the API returns and
+  `PUT /api/notifications/{id}` must send back.
+- Recipients are fixed when the notification is created (one `notification_recipient` row per admin for a technical one). A repeat of
+  an open problem adds none, and a reopen clears the `read_time` of the existing rows. `created_by` is `system`, a mark-read writes the
+  caller's guest id in `updated_by`.
+- Retention: an hourly job deletes a `RESOLVED` technical row 30 days after `resolved_time` (read or not, a read does not extend
+  it). An `OPEN` row is never deleted. The job deletes the recipient rows explicitly in the same transaction, so it does not depend on the
+  `on delete cascade` of the foreign key. The same job resolves an `OPEN` `JLR_APPROVAL_REQUIRED` row
+  that was last reported more than 15 minutes ago.
+- Time columns are ISO instants in UTC. Unique index on `(code, notification_key)`, index on `(status, resolved_time)`, and on
+  `notification_recipient (guest_id, read_time)`. V1.15 replaced the `issue` table of V1.13: the rows kept their ids and every admin got a
+  recipient row with the old `read_time`.
 
 ### Audit columns
 

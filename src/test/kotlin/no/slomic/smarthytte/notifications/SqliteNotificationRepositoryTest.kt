@@ -462,7 +462,7 @@ class SqliteNotificationRepositoryTest :
 
             repository.deleteResolvedBefore(START + 1.days) shouldBe 1
 
-            // The foreign key does not cascade in the application, so the rows must be deleted explicitly
+            // The repository deletes the recipient rows itself, it does not rely on the cascade of the foreign key
             recipientRows() shouldBe 2
             transaction {
                 NotificationRecipientTable.selectAll().map { it[NotificationRecipientTable.notificationId].value }

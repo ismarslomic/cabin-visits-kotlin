@@ -12,11 +12,12 @@ import kotlin.time.Instant
  * One row per notification and guest that gets it. The recipients are fixed when the notification is created.
  * `readTime` is null while it is unread, and `version` changes only when `readTime` changes.
  *
- * The app opens SQLite without the `foreign_keys` pragma, so the cascade of the foreign keys does not run: delete the
- * rows of a notification explicitly.
+ * The foreign key to the notification has `on delete cascade` and the app enables foreign keys, but the repository
+ * deletes the recipient rows explicitly too, so a delete does not depend on the cascade.
  */
 object NotificationRecipientTable : Table(name = "notification_recipient") {
-    val notificationId: Column<EntityID<Long>> = reference("notification_id", NotificationTable.id)
+    val notificationId: Column<EntityID<Long>> =
+        reference("notification_id", NotificationTable.id, onDelete = ReferenceOption.CASCADE)
     val guestId: Column<EntityID<String>> = reference("guest_id", GuestTable.id, onDelete = ReferenceOption.CASCADE)
     val readTime: Column<Instant?> = timestamp("read_time").nullable()
     val createdTime: Column<Instant> = timestamp("created_time")
