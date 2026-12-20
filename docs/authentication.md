@@ -64,7 +64,7 @@ before.
 | `GET /api/reservations`, `GET /api/reservations/{id}`                              | yes, **also API key (service)** | all                     | all                      | only those they are a guest of |
 | `GET /api/reservations/vehicle-trips?year=`                                        | yes, **also API key (service)** | yes                     | yes                      | no (`403`, plain text)   |
 | `POST /api/reservations`, `PUT /api/reservations/{id}`, `DELETE /api/reservations/{id}` | yes                        | yes                     | yes                      | no                       |
-| `GET /api/notifications`, `GET /api/notifications/unread-count`, `PUT /api/notifications/{id}`, `POST /api/notifications/mark-all-read` | yes                             | yes                     | yes                      | yes                      |
+| `GET /api/notifications`, `GET /api/notifications/unread-count`, `GET /api/notifications/{id}`, `PUT /api/notifications/{id}`, `POST /api/notifications/mark-all-read` | yes                             | yes                     | yes                      | yes                      |
 | `GET /api/stats/ski-rides?from=&to=`                                                | yes, **also API key (service)** | yes                     | yes                      | no (`403`)               |
 | Other `GET /api/stats/**`                                                          | yes                             | yes                     | yes                      | yes                      |
 | `/`, `/metrics`, `/openapi.json`                                                   | no (unchanged)                  |                         |                          |                          |
@@ -107,7 +107,7 @@ no owner concept). A guest without a role has no access.
 
 | Operation                                                                          | ADMIN | FAMILY_USER | GUEST_USER | Service (API key) |
 |:-----------------------------------------------------------------------------------|:------|:------------|:-----------|:------------------|
-| List (`GET /api/notifications`), count unread (`GET /api/notifications/unread-count`) | yes   | yes         | yes        | no                |
+| List (`GET /api/notifications`), get one (`GET /api/notifications/{id}`), count unread (`GET /api/notifications/unread-count`) | yes   | yes         | yes        | no                |
 | Mark one read or unread (`PUT /api/notifications/{id}`, `version` + `read`)         | yes   | yes         | yes        | no                |
 | Mark all read (`POST /api/notifications/mark-all-read`, no body)                    | yes   | yes         | yes        | no                |
 
