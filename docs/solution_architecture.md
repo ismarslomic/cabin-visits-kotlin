@@ -572,7 +572,7 @@ flowchart LR
     reporter -->|"log"| logs["Application log"]
     reporter -->|"record / resolve<br/>(recipients = admins)"| table[("notification<br/>notification_recipient")]
     table --> service["NotificationService"]
-    service --> routes["GET /api/notifications<br/>GET /api/notifications/unread-count<br/>PUT /api/notifications/{id}<br/>POST /api/notifications/mark-all-read"]
+    service --> routes["GET /api/notifications<br/>GET /api/notifications/unread-count<br/>GET /api/notifications/{id}<br/>PUT /api/notifications/{id}<br/>POST /api/notifications/mark-all-read"]
     routes -->|"every role, own recipient rows only"| app["cabin-app notifications"]
 ```
 

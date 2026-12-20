@@ -438,7 +438,7 @@ stored in the database or logged.
 - **Notifications in the app:** every `TechnicalNotifier.report` is also stored as a `TECHNICAL` notification for every admin at that
   time (tables `notification` and `notification_recipient`, one notification per code and key, see `docs/database_schema.md`). Each
   recipient has their own read state. They read it through `GET /api/notifications`, `GET /api/notifications/unread-count`,
-  `PUT /api/notifications/{id}` (mark read or unread) and `POST /api/notifications/mark-all-read`. Every role may call these and sees only
+  `GET /api/notifications/{id}` (one notification, for a direct link), `PUT /api/notifications/{id}` (mark read or unread) and `POST /api/notifications/mark-all-read`. Every role may call these and sees only
   the notifications it is a recipient of, so a technical one reaches admins only. The recipients are fixed when the notification is
   created: an admin added later does not see the older ones. A problem that comes back after it was resolved is unread again for the
   existing recipients. An hourly `NotificationCleanup` task (around the clock) deletes a resolved technical notification 30 days after

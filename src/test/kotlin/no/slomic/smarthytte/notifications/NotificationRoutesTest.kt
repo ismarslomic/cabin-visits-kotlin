@@ -291,6 +291,43 @@ class NotificationRoutesTest :
             }
         }
 
+        "get one should return the notification with every property and the caller's own read state" {
+            val admin = givenUser("admin", AppRole.ADMIN)
+            givenUser("admin2", AppRole.ADMIN)
+            report(NotificationCode.PLACE_MISSING, "k", "ingen by", "PlaceLookupException")
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
+            notificationRepository.setRead("admin", id, 1, true, "admin")
+
+            withApp {
+                val response = get("/api/notifications/$id", admin)
+
+                response.status shouldBe HttpStatusCode.OK
+                val body = response.json()
+                body["id"]?.jsonPrimitive?.int shouldBe id.toInt()
+                body["category"]?.jsonPrimitive?.content shouldBe "TECHNICAL"
+                body["code"]?.jsonPrimitive?.content shouldBe "PLACE_MISSING"
+                body["key"]?.jsonPrimitive?.content shouldBe "k"
+                body["status"]?.jsonPrimitive?.content shouldBe "OPEN"
+                body["message"]?.jsonPrimitive?.content shouldBe "ingen by"
+                body["causeType"]?.jsonPrimitive?.content shouldBe "PlaceLookupException"
+                (body["readTime"] != JsonNull) shouldBe true
+                body["version"]?.jsonPrimitive?.int shouldBe 2
+            }
+        }
+
+        "get one should respond 404 for an unknown or non-numeric id and for a notification of somebody else" {
+            val admin = givenUser("admin", AppRole.ADMIN)
+            val family = givenUser("family", AppRole.FAMILY_USER)
+            report(NotificationCode.PLACE_MISSING, "k", recipients = listOf("admin"))
+            val id = idOf(NotificationCode.PLACE_MISSING, "k")
+
+            withApp {
+                get("/api/notifications/$id", family).shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
+                get("/api/notifications/999", admin).shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
+                get("/api/notifications/abc", admin).shouldBeError(HttpStatusCode.NotFound, "NOT_FOUND")
+            }
+        }
+
         "put should mark the notification read and unread, and respond with it" {
             val admin = givenUser("admin", AppRole.ADMIN)
             givenUser("admin2", AppRole.ADMIN)
@@ -402,6 +439,8 @@ class NotificationRoutesTest :
                 }
                 post("/api/notifications/mark-all-read", null).status shouldBe HttpStatusCode.Unauthorized
                 post("/api/notifications/mark-all-read", noRole).status shouldBe HttpStatusCode.Forbidden
+                get("/api/notifications/1", null).status shouldBe HttpStatusCode.Unauthorized
+                get("/api/notifications/1", noRole).status shouldBe HttpStatusCode.Forbidden
                 put("/api/notifications/1", null, body).status shouldBe HttpStatusCode.Unauthorized
                 put("/api/notifications/1", noRole, body).status shouldBe HttpStatusCode.Forbidden
             }

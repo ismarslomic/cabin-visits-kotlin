@@ -8,6 +8,7 @@ import io.ktor.openapi.JsonSchema
 import io.ktor.openapi.JsonType
 import io.ktor.openapi.jsonSchema
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.principal
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -67,13 +68,16 @@ fun Application.configureNotificationRoutes(notificationService: NotificationSer
                 call.respond(MarkAllReadResponse(notificationService.markAllRead(user.id)))
             }.describeMarkAllRead()
 
+            get(NOTIFICATION_PATH) {
+                val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
+                val found = call.parameters["id"]?.toLongOrNull()?.let { notificationService.find(user.id, it) }
+                found?.let { call.respond(it.toResponse()) } ?: call.respondNotificationNotFound()
+            }.describeGetNotification()
+
             put(NOTIFICATION_PATH) {
                 val user = checkNotNull(call.principal<UserPrincipal>()) { "Authenticated route without a user" }
                 val id = call.parameters["id"]?.toLongOrNull()
-                    ?: return@put call.respond(
-                        HttpStatusCode.NotFound,
-                        ApiError(ApiError.NOT_FOUND, NOTIFICATION_NOT_FOUND),
-                    )
+                    ?: return@put call.respondNotificationNotFound()
                 val update = when (val body = call.receiveJsonBody<NotificationUpdate>()) {
                     is RequestBody.Ok -> body.value
                     else -> return@put call.respondApiBodyError(body)
@@ -82,8 +86,7 @@ fun Application.configureNotificationRoutes(notificationService: NotificationSer
                 when (val result = notificationService.markRead(user.id, id, update)) {
                     is NotificationUpdateResult.Updated -> call.respond(result.notification.toResponse())
 
-                    NotificationUpdateResult.NotFound ->
-                        call.respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, NOTIFICATION_NOT_FOUND))
+                    NotificationUpdateResult.NotFound -> call.respondNotificationNotFound()
 
                     NotificationUpdateResult.VersionMismatch -> call.respond(
                         HttpStatusCode.PreconditionFailed,
@@ -97,6 +100,9 @@ fun Application.configureNotificationRoutes(notificationService: NotificationSer
         }
     }
 }
+
+private suspend fun ApplicationCall.respondNotificationNotFound() =
+    respond(HttpStatusCode.NotFound, ApiError(ApiError.NOT_FOUND, NOTIFICATION_NOT_FOUND))
 
 private fun Route.describeListNotifications() = describe {
     operationId = "listNotifications"
@@ -142,6 +148,31 @@ private fun Route.describeListNotifications() = describe {
         HttpStatusCode.BadRequest { description = "read, status, category or limit is not valid." }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
         HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
+        HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
+    }
+}
+
+private fun Route.describeGetNotification() = describe {
+    operationId = "getNotification"
+    tag("Notifications")
+    parameters {
+        path("id") {
+            description = "Identifier of the notification, from GET /api/notifications."
+            example = GenericElement(EXAMPLE_NOTIFICATION_ID)
+            schema = JsonSchema(type = JsonType.INTEGER)
+        }
+    }
+    summary = "Get one notification of the caller"
+    description = "One notification the caller is a recipient of, for a direct link to it, for instance from a push " +
+        "notification. It has the same properties as in GET /api/notifications, and readTime and version are the " +
+        "caller's own. Any notification of the caller can be fetched, also a resolved or a read one. A notification " +
+        "that does not exist, or that the caller is not a recipient of, is 404, so a user cannot tell the two apart. " +
+        "The service user gets 403. Errors are JSON with a code and a message."
+    responses {
+        HttpStatusCode.OK { description = "The notification." }
+        HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
+        HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
+        HttpStatusCode.NotFound { description = "The notification does not exist, or the caller is not a recipient." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
     }
 }

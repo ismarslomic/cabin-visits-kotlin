@@ -176,6 +176,14 @@ class NotificationServiceTest :
                 NotificationUpdateResult.VersionMismatch
         }
 
+        "find should answer the notification of the repository, or null when there is none" {
+            repository.stored = NOTIFICATION
+            service.find("guest", 1) shouldBe NOTIFICATION
+
+            repository.stored = null
+            service.find("guest", 1) shouldBe null
+        }
+
         "unread count should come from the repository" {
             service.unreadCount("guest") shouldBe 7
         }
