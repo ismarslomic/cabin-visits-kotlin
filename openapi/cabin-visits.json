@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Cabin Visits API",
-    "version": "1.0.0",
+    "version": a"1.0.0",
     "description": "REST API for cabin visit statistics: occupancy, driving, guests and EV metrics."
   },
   "paths": {
@@ -5264,6 +5264,41 @@
           }
         }
       },
+      "NotificationTarget": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "NotificationTarget",
+        "description": "Where the client can take the user: a resource type and an optional id, or null when the notification is about the system as a whole (for example a failed login). Derived from the code and the key, so the client need not parse the key. The resource may be deleted by now.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The kind of resource: VEHICLE_TRIPS, RESERVATIONS or SKI_RIDE_STATS. The client maps it to its own route.",
+            "example": "VEHICLE_TRIPS",
+            "enum": [
+              "VEHICLE_TRIPS",
+              "RESERVATIONS",
+              "SKI_RIDE_STATS"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the resource, or null when the target is a page without one. The resource may have been deleted since the notification was created, so the client must handle a missing one.",
+            "example": "1767225600000"
+          }
+        },
+        "example": {
+          "type": "VEHICLE_TRIPS",
+          "id": "1767225600000"
+        }
+      },
       "NotificationResponse": {
         "type": "object",
         "title": "NotificationResponse",
@@ -5390,6 +5425,9 @@
             "description": "When the caller marked the notification as read (UTC), or null if it is unread. It is independent of status: a RESOLVED notification can be unread, but only OPEN unread ones are counted by GET /api/notifications/unread-count.",
             "example": "2026-07-10T19:00:00Z",
             "format": "date-time"
+          },
+          "target": {
+            "$ref": "#/components/schemas/NotificationTarget"
           },
           "version": {
             "type": "integer",

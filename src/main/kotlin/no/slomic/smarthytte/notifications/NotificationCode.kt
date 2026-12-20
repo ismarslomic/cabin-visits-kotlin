@@ -22,6 +22,9 @@ enum class NotificationCategory {
  *   status codes, error codes and class names, never a response body, URL, token or key. The one exception is the JLR
  *   device approval link and code in [JLR_APPROVAL_REQUIRED].
  * - The category of the code must match the interface used: each interface rejects a code of the other category.
+ * - A new code needs a navigation target in [Notification.target] (`NotificationTarget.kt`), or an explicit `null`
+ *   there: the build fails until it has one. The target of most codes is derived from the key, so changing the key
+ *   format of a producer changes (or breaks) the target of its code.
  * - The names are stored in `notification.code`, so a name can not be changed without a data migration. The severity
  *   is not stored, it is always read from here.
  */
@@ -29,9 +32,14 @@ enum class NotificationCode(val category: NotificationCategory, val severity: No
     JLR_APPROVAL_REQUIRED(NotificationCategory.TECHNICAL, NotificationSeverity.WARN),
     JLR_AUTH_FAILED(NotificationCategory.TECHNICAL, NotificationSeverity.ERROR),
     JLR_REQUEST_FAILED(NotificationCategory.TECHNICAL, NotificationSeverity.ERROR),
+
+    // PLACE_LOOKUP_FAILED and PLACE_MISSING: key `<CODE>:<tripId>`, `Notification.target()` takes the trip id from it
     PLACE_LOOKUP_FAILED(NotificationCategory.TECHNICAL, NotificationSeverity.WARN),
     PLACE_MISSING(NotificationCategory.TECHNICAL, NotificationSeverity.WARN),
     FETCH_FAILED(NotificationCategory.TECHNICAL, NotificationSeverity.ERROR),
+
+    // CALENDAR_PUSH_FAILED, CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE and CHECK_IN_OUT_FAILED: the key is the
+    // reservation id, `Notification.target()` links to the reservation with it
     CALENDAR_PUSH_FAILED(NotificationCategory.TECHNICAL, NotificationSeverity.ERROR),
     CALENDAR_EVENT_LOST(NotificationCategory.TECHNICAL, NotificationSeverity.ERROR),
     CALENDAR_EVENT_NOT_CREATABLE(NotificationCategory.TECHNICAL, NotificationSeverity.WARN),

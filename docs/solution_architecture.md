@@ -583,6 +583,10 @@ see older notifications, and a repeat of an open problem adds no recipients. The
 never holds a response body, a URL, a token or a key (the JLR device approval link and code are the one exception). Only
 the type of the exception is stored, as `causeType`.
 
+Each response also has a nullable `target` (`type`: `VEHICLE_TRIPS`, `RESERVATIONS` or `SKI_RIDE_STATS`, and an optional `id`)
+so a client can link to the object without parsing the key. It is derived from the code and key when the response is built
+(`Notification.target()`), is not stored, and is `null` for a problem that has no object.
+
 ```mermaid
 stateDiagram-v2
     [*] --> OPEN_UNREAD: report

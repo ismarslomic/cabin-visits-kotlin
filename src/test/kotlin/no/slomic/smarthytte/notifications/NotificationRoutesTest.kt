@@ -138,9 +138,14 @@ class NotificationRoutesTest :
                 place["readTime"] shouldBe JsonNull
                 place["version"]?.jsonPrimitive?.int shouldBe 1
                 notifications[0].jsonObject["severity"]?.jsonPrimitive?.content shouldBe "ERROR"
+                notifications[0].jsonObject["target"] shouldBe JsonNull
+                val target = place["target"]?.jsonObject
+                target?.get("type")?.jsonPrimitive?.content shouldBe "VEHICLE_TRIPS"
+                target?.get("id")?.jsonPrimitive?.content shouldBe "1"
                 place.keys shouldBe setOf(
                     "id", "category", "code", "key", "severity", "status", "message", "causeType", "occurrenceCount",
-                    "firstOccurredTime", "lastOccurredTime", "resolvedTime", "readTime", "version",
+                    "firstOccurredTime", "lastOccurredTime", "resolvedTime", "readTime", "target",
+                    "version",
                 )
             }
         }

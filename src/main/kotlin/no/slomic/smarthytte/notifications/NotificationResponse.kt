@@ -79,6 +79,13 @@ data class NotificationResponse(
     @JsonSchema.Example("\"2026-07-10T19:00:00Z\"")
     val readTime: Instant?,
     @JsonSchema.Description(
+        "Where the client can take the user: a resource type and an optional id, or null when the notification is " +
+            "about the system as a whole (for example a failed login). Derived from the code and the key, so the " +
+            "client need not parse the key. The resource may be deleted by now.",
+    )
+    @JsonSchema.Example("""{"type": "VEHICLE_TRIPS", "id": "1767225600000"}""")
+    val target: NotificationTarget?,
+    @JsonSchema.Description(
         "The version of the caller's read state. Send it back unchanged in PUT /api/notifications/{id}, an outdated " +
             "version gives 412.",
     )
@@ -134,5 +141,6 @@ fun RecipientNotification.toResponse() = NotificationResponse(
     lastOccurredTime = notification.lastOccurredTime,
     resolvedTime = notification.resolvedTime,
     readTime = readTime,
+    target = notification.target(),
     version = version,
 )
