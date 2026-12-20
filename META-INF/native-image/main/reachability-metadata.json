@@ -3701,6 +3701,26 @@
       ]
     },
     {
+      "type": "no.slomic.smarthytte.notifications.NotificationTarget",
+      "fields": [
+        {
+          "name": "Companion"
+        }
+      ]
+    },
+    {
+      "type": "no.slomic.smarthytte.notifications.NotificationTarget$$serializer"
+    },
+    {
+      "type": "no.slomic.smarthytte.notifications.NotificationTarget$Companion",
+      "methods": [
+        {
+          "name": "serializer",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
       "type": "no.slomic.smarthytte.notifications.NotificationUpdate",
       "fields": [
         {

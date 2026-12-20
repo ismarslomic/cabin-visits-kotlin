@@ -450,6 +450,9 @@ stored in the database or logged.
   sync does not notify twice (a publish that resolves to no recipient stores nothing), and the same cleanup deletes a functional notification 30 days after it was created, read or not. Each interface
   rejects a code of the other category. Because the message is stored and returned, it must be safe to store: status codes, error codes
   and class names, never a response body, a URL, a token or a key (the JLR device login is the one exception).
+  Each notification response has a nullable `target` (`type` `VEHICLE_TRIPS`, `RESERVATIONS` or `SKI_RIDE_STATS`, and an optional `id`),
+  derived from the code and key by `Notification.target()` (`NotificationTarget.kt`), so a client never parses the key. It is not stored
+  and does not affect the key or deduplication. A new `NotificationCode` must be added to that `when`, with a target or an explicit `null`.
 
 #### Ski ride stats (drop height per day)
 

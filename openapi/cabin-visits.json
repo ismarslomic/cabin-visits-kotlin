@@ -5323,6 +5323,41 @@
           }
         }
       },
+      "NotificationTarget": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "title": "NotificationTarget",
+        "description": "Where the client can take the user, or null when no navigation target is available, for example when the notification is about the system as a whole (a failed login). Derived from the code and the key, so the client need not parse the key. The resource may be deleted by now.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The kind of resource. The client maps it to its own route. VEHICLE_TRIPS and RESERVATIONS always come with an id (a specific trip or reservation). SKI_RIDE_STATS is the ski statistics page and never has an id.",
+            "example": "VEHICLE_TRIPS",
+            "enum": [
+              "VEHICLE_TRIPS",
+              "RESERVATIONS",
+              "SKI_RIDE_STATS"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the trip or reservation. Set for VEHICLE_TRIPS and RESERVATIONS, null for SKI_RIDE_STATS, which has no specific resource. The resource may have been deleted since the notification was created, so the client must handle a missing one.",
+            "example": "1767225600000"
+          }
+        },
+        "example": {
+          "type": "VEHICLE_TRIPS",
+          "id": "1767225600000"
+        }
+      },
       "NotificationResponse": {
         "type": "object",
         "title": "NotificationResponse",
@@ -5380,7 +5415,7 @@
           },
           "key": {
             "type": "string",
-            "description": "What the notification is about, unique together with the code: for example PLACE_MISSING:<tripId> or a reservation id. Use it to link to the object.",
+            "description": "Identifies what the notification is about. Together with code it uniquely identifies a notification, which is how repeats are deduplicated. Clients should use the target property for navigation and must not rely on the internal format of the key.",
             "example": "PLACE_MISSING:1767225600000"
           },
           "severity": {
@@ -5449,6 +5484,9 @@
             "description": "When the caller marked the notification as read (UTC), or null if it is unread. It is independent of status: a RESOLVED notification can be unread, but only OPEN unread ones are counted by GET /api/notifications/unread-count.",
             "example": "2026-07-10T19:00:00Z",
             "format": "date-time"
+          },
+          "target": {
+            "$ref": "#/components/schemas/NotificationTarget"
           },
           "version": {
             "type": "integer",
