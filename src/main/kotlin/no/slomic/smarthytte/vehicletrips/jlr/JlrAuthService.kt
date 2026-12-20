@@ -7,8 +7,8 @@ import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.plugins.SignRequest
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -29,8 +29,9 @@ private const val APPROVAL_ISSUE_KEY = "JLR_APPROVAL_REQUIRED"
 private val TOKEN_MARGIN = 60.seconds
 
 /**
- * The owner approves the device login within this time (the server says 900 s, this is a ceiling). `IssueCleanup` gets
- * it as the time after which `JLR_APPROVAL_REQUIRED` is resolved, so the two can not drift apart.
+ * The owner approves the device login within this time (the server says 900 s, this is a ceiling).
+ * `NotificationCleanup` gets it as the time after which `JLR_APPROVAL_REQUIRED` is resolved, so the two can not
+ * drift apart.
  */
 internal val DEVICE_LOGIN_MAX_WAIT = 15.minutes
 
@@ -46,7 +47,7 @@ private val ERRORS_THAT_NEED_NEW_LOGIN = setOf("invalid_grant", "invalid_client"
  *   [JlrTokenRepository] before anything else happens, and one caller at a time renews (mutex) so a rotated token is
  *   never spent twice.
  * - Without a stored refresh token it runs the device login inline: the link and code are reported as
- *   [IssueCode.JLR_APPROVAL_REQUIRED] and the owner approves in a browser while this polls.
+ *   [NotificationCode.JLR_APPROVAL_REQUIRED] and the owner approves in a browser while this polls.
  * - A rejected login throws [JlrAuthException] (needs the owner, never retried). Other failures throw
  *   [JlrRequestException].
  *
@@ -58,7 +59,7 @@ class JlrAuthService(
     httpClient: HttpClient,
     private val signer: JlrJwtSigner,
     private val tokenRepository: JlrTokenRepository,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
     clientId: String,
     private val clock: Clock = Clock.System,
     private val pause: suspend (Duration) -> Unit = { delay(it) },
@@ -148,22 +149,22 @@ class JlrAuthService(
         val verifier = pkceVerifier()
         val authorization = startDeviceAuthorization(pkceChallenge(verifier))
         val link = authorization.verificationUriComplete ?: authorization.verificationUri
-        issueReporter.report(
-            code = IssueCode.JLR_APPROVAL_REQUIRED,
+        technicalNotifier.report(
+            code = NotificationCode.JLR_APPROVAL_REQUIRED,
             key = APPROVAL_ISSUE_KEY,
-            message = "Approve the JLR login at $link with code ${authorization.userCode} " +
-                "within ${authorization.expiresIn / SECONDS_PER_MINUTE} minutes",
+            message = "Godkjenn JLR-innloggingen på $link med koden ${authorization.userCode} " +
+                "innen ${authorization.expiresIn / SECONDS_PER_MINUTE} minutter",
         )
         return try {
             pollForApproval(authorization, verifier).also {
                 nextDeviceLoginAllowedAt = null
-                issueReporter.resolve(IssueCode.JLR_APPROVAL_REQUIRED, APPROVAL_ISSUE_KEY)
+                technicalNotifier.resolve(NotificationCode.JLR_APPROVAL_REQUIRED, APPROVAL_ISSUE_KEY)
             }
         } catch (e: JlrAuthException) {
             nextDeviceLoginAllowedAt = clock.now() + DEVICE_LOGIN_COOLDOWN
             // Denied or expired: nobody is asked to approve this code any more. A failing server (JlrRequestException)
             // or a cancellation leaves the issue open, the next login or the issue cleanup closes it.
-            issueReporter.resolve(IssueCode.JLR_APPROVAL_REQUIRED, APPROVAL_ISSUE_KEY)
+            technicalNotifier.resolve(NotificationCode.JLR_APPROVAL_REQUIRED, APPROVAL_ISSUE_KEY)
             throw e
         }
     }

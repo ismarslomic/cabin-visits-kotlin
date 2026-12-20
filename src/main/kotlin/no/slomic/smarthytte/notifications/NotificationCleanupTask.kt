@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopping
@@ -16,22 +16,22 @@ import kotlin.time.Duration.Companion.hours
 
 private val CLEANUP_INTERVAL = 1.hours
 
-/** Starts the hourly [IssueCleanup]. It runs around the clock, apart from the sync loop that is daytime only. */
-fun Application.startIssueCleanup(
-    repository: IssueRepository,
+/** Starts the hourly [NotificationCleanup]. It runs around the clock, apart from the sync loop that is daytime only. */
+fun Application.startNotificationCleanup(
+    repository: NotificationRepository,
     approvalExpiry: Duration,
     interval: Duration = CLEANUP_INTERVAL,
 ) {
-    val cleanup = IssueCleanup(repository, approvalExpiry)
+    val cleanup = NotificationCleanup(repository, approvalExpiry)
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     monitor.subscribe(ApplicationStopping) {
-        log.info("Stopping the issue cleanup task since Application is stopping.")
+        log.info("Stopping the notification cleanup task since Application is stopping.")
         scope.cancel()
     }
     scope.launch {
         while (isActive) {
-            runCatchingLogged("Issue cleanup") { cleanup.cleanOnce() }
+            runCatchingLogged("Notification cleanup") { cleanup.cleanOnce() }
             delay(interval)
         }
     }

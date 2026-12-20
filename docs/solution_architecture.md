@@ -113,7 +113,7 @@ flowchart LR
     google -->|"status + reason"| gateway
 
     drain -->|"calendar_outbox_pending<br/>calendar_outbox_oldest_age_seconds"| prom["/metrics (Prometheus)"]
-    drain -->|"CALENDAR_PUSH_FAILED, CALENDAR_OUTBOX_STUCK,<br/>CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE"| issues["IssueReporter<br/>(log + issue table)"]
+    drain -->|"CALENDAR_PUSH_FAILED, CALENDAR_OUTBOX_STUCK,<br/>CALENDAR_EVENT_LOST, CALENDAR_EVENT_NOT_CREATABLE"| issues["TechnicalNotifier<br/>(log + notification table)"]
 ```
 
 ### One push, step by step
@@ -163,13 +163,13 @@ sequenceDiagram
 | 400 on insert, 409 after a failed restore | Terminal: the row is dropped | `CALENDAR_EVENT_LOST` (ERROR): the calendar differs from the reservation | None |
 | Legacy reservation id (not `a-v0-9`, 5+ chars, e.g. starts with `_`) | Never inserted, the row is dropped | `CALENDAR_EVENT_NOT_CREATABLE` (WARN) | None |
 
-All issues are keyed by reservation id, except `CALENDAR_OUTBOX_STUCK` (one for the whole outbox). When the oldest row has
+All notifications are keyed by reservation id, except `CALENDAR_OUTBOX_STUCK` (one for the whole outbox). When the oldest row has
 waited longer than the stuck threshold (default 60 min), the drain reports `CALENDAR_OUTBOX_STUCK` on every run.
 
-An issue resolves itself: `CALENDAR_PUSH_FAILED` when a push of the reservation ends (pushed or given up, a give-up then
-carries its own issue), `CALENDAR_EVENT_LOST` and `CALENDAR_EVENT_NOT_CREATABLE` when the calendar matches the reservation
+A notification resolves itself: `CALENDAR_PUSH_FAILED` when a push of the reservation ends (pushed or given up, a give-up then
+carries its own notification), `CALENDAR_EVENT_LOST` and `CALENDAR_EVENT_NOT_CREATABLE` when the calendar matches the reservation
 again (a later push or delete succeeds, or the reservation is gone), `CALENDAR_OUTBOX_STUCK` when the oldest row is below
-the threshold. See "Issues (admin notifications)".
+the threshold. See "Notifications (technical problems for admins)".
 See "Google Calendar notifications (outbox)" in `DEVELOPER.md` for the settings (`CALENDAR_*`) and operations.
 
 ### Metrics
@@ -212,7 +212,7 @@ functions:
    that is an archive trip is linked to it, any other journey is stored as a new trip with a city and an address from
    Kartverket. Trips whose place lookup failed are looked up again at the start of every fetch.
 
-Problems never stop the background loop: they are reported through the `IssueReporter` (see "What happens on failure (vehicle trips)").
+Problems never stop the background loop: they are reported through the `TechnicalNotifier` (see "What happens on failure (vehicle trips)").
 
 ### insert vehicle trips from file
 
@@ -345,7 +345,7 @@ check-in/out logic until a re-resolve finds one.
   inside the winter window. Both windows reach 2 days past their end (`FINAL_AFTER_DAYS`, one day more than the other syncs use for the reservation window), so the last days of a stay and of the winter are fetched once more when
   they are final. It walks the days from the checkpoint plus one to today (Oslo date).
   While the initial load fails, no regular pass runs, because both move the same checkpoint: a regular pass would set it to a recent day and the initial load would skip
-  the older days. The failure stays open as an issue until the initial load succeeds.
+  the older days. The failure stays open as a notification until the initial load succeeds.
 
 ```mermaid
 sequenceDiagram
@@ -454,7 +454,7 @@ sequenceDiagram
 
 A fetch that fails (InfluxDB down, bad query, storing fails) is reported as `SENSOR_FETCH_FAILED` (ERROR, key `sensor`)
 and does not escape: the background loop goes on, the checkpoint stays, and the next pass tries again. A fetch that works
-resolves the issue. A cancellation is not a failure and is not reported.
+resolves the notification. A cancellation is not a failure and is not reported.
 
 ## Check In/Out Service
 
@@ -555,30 +555,33 @@ priority to real-world events and falling back on the original reservation detai
 ### What happens on failure (check-in/out)
 
 A reservation whose check-in/out can not be derived or stored is reported as `CHECK_IN_OUT_FAILED` (WARN, key
-reservation id, with the type of the exception as cause) and the loop goes on with the other reservations. The issue
+reservation id, with the type of the exception as cause) and the loop goes on with the other reservations. The notification
 resolves when the reservation succeeds on a later pass, or when it no longer exists. A cancellation is not reported.
 
-## Issues (admin notifications)
+## Notifications (technical problems for admins)
 
 Problems that need an admin (a login to approve, a place that could not be found, a calendar event that differs from the
-reservation) are reported through `IssueReporter`, not only logged. `PersistingIssueReporter` logs the problem first and
-then stores it in the `issue` table, so a caller never logs the same event itself. Storing never fails the caller. The
-cabin-app shows the issues as notifications that an admin can mark as read.
+reservation) are reported through `TechnicalNotifier`, not only logged. `PersistingTechnicalNotifier` logs the problem
+first and then stores it as a `TECHNICAL` notification for every admin at that time, so a caller never logs the same event
+itself. Storing never fails the caller. The same tables carry `FUNCTIONAL` messages to chosen users, published through
+`FunctionalNotifier` (see below). The cabin-app shows them as one inbox with a read state per user.
 
 ```mermaid
 flowchart LR
-    services["Services and background jobs"] -->|"report / resolve<br/>(code, key, message, cause)"| reporter["PersistingIssueReporter"]
+    services["Services and background jobs"] -->|"report / resolve<br/>(code, key, message, cause)"| reporter["PersistingTechnicalNotifier"]
     reporter -->|"log"| logs["Application log"]
-    reporter -->|"record / resolve"| table[("issue")]
-    table --> service["IssueService"]
-    service --> routes["GET /api/issues<br/>GET /api/issues/unread-count<br/>PUT /api/issues/{id}"]
-    routes -->|"ADMIN only"| app["cabin-app notifications"]
+    reporter -->|"record / resolve<br/>(recipients = admins)"| table[("notification<br/>notification_recipient")]
+    table --> service["NotificationService"]
+    service --> routes["GET /api/notifications<br/>GET /api/notifications/unread-count<br/>PUT /api/notifications/{id}<br/>POST /api/notifications/mark-all-read"]
+    routes -->|"every role, own recipient rows only"| app["cabin-app notifications"]
 ```
 
-There is one row per (`code`, `key`): the code says what kind of problem it is, the key what it is about (a trip id, a
-reservation id, or a fixed key for a problem that has no object). The message is English text for humans and never holds a
-response body, a URL, a token or a key (the JLR device approval link and code are the one exception). Only the type of
-the exception is stored, as `causeType`.
+There is one `notification` row per (`code`, `key`): the code says what kind of problem it is, the key what it is about (a
+trip id, a reservation id, or a fixed key for a problem that has no object). The recipients are fixed when the row is
+created: one `notification_recipient` row per admin, each with its own `readTime` and `version`. An admin added later does not
+see older notifications, and a repeat of an open problem adds no recipients. The message is Norwegian text for humans and
+never holds a response body, a URL, a token or a key (the JLR device approval link and code are the one exception). Only
+the type of the exception is stored, as `causeType`.
 
 ```mermaid
 stateDiagram-v2
@@ -589,12 +592,21 @@ stateDiagram-v2
     OPEN_READ --> OPEN_READ: report again (stays read)
     OPEN_UNREAD --> RESOLVED: resolve
     OPEN_READ --> RESOLVED: resolve (keeps readTime)
-    RESOLVED --> OPEN_UNREAD: report again (reopened, readTime and resolvedTime cleared)
+    RESOLVED --> OPEN_UNREAD: report again (reopened, every recipient's readTime cleared)
 ```
 
-`version` goes up when the status or the read state changes, not when the problem repeats, so `PUT /api/issues/{id}` with
-an old `version` gives 412. A resolved issue can still be unread; only `OPEN` unread issues count in
-`GET /api/issues/unread-count`. In the response `read` is `readTime != null`.
+A functional message is published through `PersistingFunctionalNotifier.publish(code, key, message, recipients)`, which logs it
+and stores it for the guests that `recipients` (`Family`, `AllGuests`, `Guests(ids)`, `Admins`) stand for at that time, resolved
+through `GuestQueryService`. It has status `OPEN`, count 1 and no cause. A publish for a code and key that already exist does
+nothing, so a repeated sync does not notify twice, and the recipients are not changed. A publish whose recipients resolve to
+nobody stores nothing, so the key stays free for a later publish. Each notifier rejects a code of the
+other category. No producer publishes functional messages yet.
+
+The diagram shows one recipient. The recipient `version` goes up when that recipient's read state changes (mark read or
+unread, `mark-all-read`, or a reopen that clears it), not when the problem repeats or is resolved, so `PUT
+/api/notifications/{id}` with an old `version` gives 412. A resolved notification can still be unread; only `OPEN` unread
+notifications count in `GET /api/notifications/unread-count`. A resolved technical notification is deleted 30 days after it
+was resolved, whether it was read or not, and a functional one 30 days after it was created.
 
 | Code | Severity | Key | Reported when |
 |------|----------|-----|---------------|
@@ -611,15 +623,18 @@ an old `version` gives 412. A resolved issue can still be unread; only `OPEN` un
 | `SENSOR_FETCH_FAILED` | ERROR | `sensor` | Fetching the check-in/out sensor data fails |
 | `CHECK_IN_OUT_FAILED` | WARN | reservation id | Check-in/out can not be derived or stored for a reservation |
 
-`IssueCleanup` runs once an hour, around the clock, as a separate background task (like the calendar drain):
+`NotificationCleanup` runs once an hour, around the clock, as a separate background task (like the calendar drain):
 
-- It resolves an `OPEN` `JLR_APPROVAL_REQUIRED` issue that was last reported more than 15 minutes ago. `JlrAuthService`
-  resolves it when the login ends, this is the fallback for a login that was cut off, for example by a restart.
-- It deletes a `RESOLVED` issue 30 days after the later of `resolvedTime` and `readTime`, read or not, so a read after
-  the resolve restarts the 30 days. An `OPEN` issue is never deleted.
+- It resolves an `OPEN` `JLR_APPROVAL_REQUIRED` notification that was last reported more than 15 minutes ago.
+  `JlrAuthService` resolves it when the login ends, this is the fallback for a login that was cut off, for example by a
+  restart.
+- It deletes a `RESOLVED` technical notification 30 days after `resolvedTime`, read or not: a read after the resolve does
+  not extend it. An `OPEN` technical notification is never deleted. It deletes a functional notification 30 days after it
+  was created, read or not. The recipient rows are deleted in the same transaction.
 
-The severity is read from `IssueCode` and is not stored. Code names are stored in the `issue` table, so a name can not be
-changed without a data migration. See "Issues in the app" in `DEVELOPER.md` for what a message may hold.
+The severity is read from `NotificationCode` and is not stored. Code names are stored in the `notification` table, so a
+name can not be changed without a data migration. See "Notifications in the app" in `DEVELOPER.md` for what a message may
+hold.
 
 ## Reservation period vs guest stay
 

@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import no.slomic.smarthytte.common.runCatchingLogged
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.properties.CalendarOutboxPropertiesHolder
 import no.slomic.smarthytte.properties.GoogleCalendarPropertiesHolder
 import no.slomic.smarthytte.properties.loadProperties
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 fun Application.startCalendarOutboxDrain(
     reservationService: ReservationSystemService,
     registry: MeterRegistry,
-    issueReporter: IssueReporter,
+    technicalNotifier: TechnicalNotifier,
 ) {
     val properties = loadProperties<CalendarOutboxPropertiesHolder>().calendarOutbox
     val gateway = GoogleCalendarGateway(
@@ -37,9 +37,9 @@ fun Application.startCalendarOutboxDrain(
     val metrics = CalendarOutboxMetrics().also { it.bind(registry) }
     val drain = CalendarOutboxDrain(
         CalendarOutbox(),
-        CalendarEventPusher(gateway, reservationService, issueReporter),
+        CalendarEventPusher(gateway, reservationService, technicalNotifier),
         properties,
-        issueReporter,
+        technicalNotifier,
         metrics,
     )
     val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())

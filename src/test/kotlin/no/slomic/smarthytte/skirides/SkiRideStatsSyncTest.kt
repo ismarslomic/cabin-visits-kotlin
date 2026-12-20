@@ -18,7 +18,7 @@ import kotlinx.datetime.LocalDate
 import no.slomic.smarthytte.auth.testGuest
 import no.slomic.smarthytte.guests.GuestQueryService
 import no.slomic.smarthytte.guests.SqliteGuestRepository
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.properties.SkiRideApiProperties
 import no.slomic.smarthytte.properties.SkiRideAppHeadersProperties
 import no.slomic.smarthytte.properties.SkiRideAuthProperties
@@ -185,7 +185,7 @@ class SkiRideStatsSyncTest :
                     properties(isEnabled = false, profiles = "1001:nobody"),
                     httpClient,
                     checkpoints,
-                    RecordingIssueReporter(),
+                    RecordingTechnicalNotifier(),
                     guests,
                 )
 
@@ -199,7 +199,7 @@ class SkiRideStatsSyncTest :
                     properties(isEnabled = true),
                     httpClient,
                     checkpoints,
-                    RecordingIssueReporter(),
+                    RecordingTechnicalNotifier(),
                     guests,
                 )
 
@@ -214,7 +214,7 @@ class SkiRideStatsSyncTest :
                         properties(isEnabled = true, profiles = "1001:nobody"),
                         httpClient,
                         checkpoints,
-                        RecordingIssueReporter(),
+                        RecordingTechnicalNotifier(),
                         guests,
                     )
                 }
@@ -228,7 +228,7 @@ class SkiRideStatsSyncTest :
                         properties(isEnabled = false, profiles = "not-a-profile"),
                         httpClient,
                         checkpoints,
-                        RecordingIssueReporter(),
+                        RecordingTechnicalNotifier(),
                         guests,
                     )
                 }

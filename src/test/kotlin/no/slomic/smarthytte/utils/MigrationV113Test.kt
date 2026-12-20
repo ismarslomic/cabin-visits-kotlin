@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 import java.sql.Connection
 import java.sql.SQLException
 
-/** V1.13 adds the `issue` table and leaves every existing row as it is. */
+/** V1.13 adds the `issue` table and leaves every existing row as it is. V1.15 replaces it, so this stops at V1.14. */
 class MigrationV113Test :
     StringSpec({
         @Suppress("SqlSourceToSinkFlow")
@@ -31,7 +31,7 @@ class MigrationV113Test :
             val migration = MigrationTestSupport()
             try {
                 migration.migrateTo("1.12")
-                migration.migrateToLatest()
+                migration.migrateTo("1.14")
 
                 migration.withConnection { c ->
                     c.query("select count(*) from issue") { it.getInt(1) } shouldBe listOf(0)
@@ -50,7 +50,7 @@ class MigrationV113Test :
         "should default to an open issue with count 1 and version 1" {
             val migration = MigrationTestSupport()
             try {
-                migration.migrateToLatest()
+                migration.migrateTo("1.14")
 
                 migration.withConnection { c ->
                     c.insertIssue()
@@ -66,7 +66,7 @@ class MigrationV113Test :
         "should reject a second issue with the same code and key, and an unknown status" {
             val migration = MigrationTestSupport()
             try {
-                migration.migrateToLatest()
+                migration.migrateTo("1.14")
 
                 migration.withConnection { c ->
                     c.insertIssue()

@@ -81,7 +81,10 @@ class OpenApiSpecTest :
             // The plugin infers a body only from call.receive<T>(), not from our receiveJsonBody<T>() or
             // receiveBinaryBody(), so every write route declares it in its describe {} block. The drift test above
             // cannot see a missing body.
+            // The one exception is mark-all-read: an idempotent bulk action without a body (see DEVELOPER.md)
+            val bodyless = "post /api/notifications/mark-all-read"
             val operations = servedSpec().operations().filter { it.method in setOf("put", "post") }
+                .filter { it.name != bodyless }
 
             operations.map { it.name }.containsAll(
                 listOf(

@@ -10,8 +10,8 @@ import kotlinx.coroutines.CancellationException
 import no.slomic.smarthytte.auth.testGuest
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import no.slomic.smarthytte.guests.SqliteGuestRepository
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.reservations.Reservation
 import no.slomic.smarthytte.reservations.ReservationGuest
 import no.slomic.smarthytte.reservations.ReservationSystemService
@@ -33,7 +33,7 @@ class CheckInOutServiceReservationTest :
 
         val guests = SqliteGuestRepository()
         val reservations = SqliteReservationRepository()
-        val reporter = RecordingIssueReporter()
+        val reporter = RecordingTechnicalNotifier()
 
         beforeEach {
             reporter.reports.clear()
@@ -110,15 +110,15 @@ class CheckInOutServiceReservationTest :
             shouldThrow<IllegalStateException> { serviceFor(failing).updateCheckInOutStatusForReservation("broken") }
 
             val report = reporter.reports.single()
-            report.code shouldBe IssueCode.CHECK_IN_OUT_FAILED
+            report.code shouldBe NotificationCode.CHECK_IN_OUT_FAILED
             report.key shouldBe "broken"
-            report.message shouldBe "Could not derive the check-in/out of reservation broken"
+            report.message shouldBe "Kunne ikke utlede inn-/utsjekk for reservasjon broken"
             report.cause?.let { it::class.simpleName } shouldBe "IllegalStateException"
             reporter.resolved shouldBe emptyList()
 
             serviceFor().updateCheckInOutStatusForAllReservations()
 
-            reporter.resolved shouldBe listOf(IssueCode.CHECK_IN_OUT_FAILED to "broken")
+            reporter.resolved shouldBe listOf(NotificationCode.CHECK_IN_OUT_FAILED to "broken")
         }
 
         "the all-reservations update should report the failing reservation and not the others" {
@@ -128,7 +128,7 @@ class CheckInOutServiceReservationTest :
 
             serviceFor(failing).updateCheckInOutStatusForAllReservations()
 
-            reporter.reports.map { it.code to it.key } shouldBe listOf(IssueCode.CHECK_IN_OUT_FAILED to "broken")
+            reporter.reports.map { it.code to it.key } shouldBe listOf(NotificationCode.CHECK_IN_OUT_FAILED to "broken")
         }
 
         "a cancellation should not be reported" {
@@ -147,7 +147,7 @@ class CheckInOutServiceReservationTest :
         "a reservation that does not exist should resolve its issue" {
             serviceFor().updateCheckInOutStatusForReservation("nope")
 
-            reporter.resolved shouldBe listOf(IssueCode.CHECK_IN_OUT_FAILED to "nope")
+            reporter.resolved shouldBe listOf(NotificationCode.CHECK_IN_OUT_FAILED to "nope")
             reporter.reports shouldBe emptyList()
         }
 

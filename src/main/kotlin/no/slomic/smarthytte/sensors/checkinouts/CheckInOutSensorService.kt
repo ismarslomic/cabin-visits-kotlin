@@ -11,8 +11,8 @@ import no.slomic.smarthytte.common.PersistenceResult
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import no.slomic.smarthytte.common.nowIsoUtcString
 import no.slomic.smarthytte.common.toIsoUtcString
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.properties.CheckInProperties
 import no.slomic.smarthytte.properties.InfluxDbProperties
 import no.slomic.smarthytte.properties.InfluxDbPropertiesHolder
@@ -28,7 +28,7 @@ private const val SENSOR_ISSUE_KEY = "sensor"
 class CheckInOutSensorService(
     val checkInOutSensorRepository: CheckInOutSensorRepository,
     val syncCheckpointService: SyncCheckpointService,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
     influxDbPropertiesHolder: InfluxDbPropertiesHolder = loadProperties<InfluxDbPropertiesHolder>(),
 ) {
     private val logger: Logger = KtorSimpleLogger(CheckInOutSensorService::class.java.name)
@@ -74,12 +74,12 @@ class CheckInOutSensorService(
         }
 
         if (failure == null) {
-            issueReporter.resolve(IssueCode.SENSOR_FETCH_FAILED, SENSOR_ISSUE_KEY)
+            technicalNotifier.resolve(NotificationCode.SENSOR_FETCH_FAILED, SENSOR_ISSUE_KEY)
         } else {
-            issueReporter.report(
-                code = IssueCode.SENSOR_FETCH_FAILED,
+            technicalNotifier.report(
+                code = NotificationCode.SENSOR_FETCH_FAILED,
                 key = SENSOR_ISSUE_KEY,
-                message = "Could not fetch and store the check in/out sensor data",
+                message = "Kunne ikke hente og lagre data fra inn-/utsjekkssensoren",
                 cause = failure,
             )
         }

@@ -1,4 +1,4 @@
-package no.slomic.smarthytte.issues
+package no.slomic.smarthytte.notifications
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -9,17 +9,17 @@ import io.kotest.matchers.shouldBe
 import io.ktor.util.logging.KtorSimpleLogger
 import org.slf4j.LoggerFactory
 
-private const val LOGGER_NAME = "test.LoggingIssueReporter"
+private const val LOGGER_NAME = "test.LoggingTechnicalNotifier"
 
-class LoggingIssueReporterTest :
+class LoggingTechnicalNotifierTest :
     ShouldSpec({
-        suspend fun withCapturedLog(block: suspend (LoggingIssueReporter) -> Unit): List<ILoggingEvent> {
+        suspend fun withCapturedLog(block: suspend (LoggingTechnicalNotifier) -> Unit): List<ILoggingEvent> {
             val appender = ListAppender<ILoggingEvent>().apply { start() }
             val logbackLogger = LoggerFactory.getLogger(LOGGER_NAME) as Logger
             logbackLogger.level = Level.DEBUG
             logbackLogger.addAppender(appender)
             try {
-                block(LoggingIssueReporter(KtorSimpleLogger(LOGGER_NAME)))
+                block(LoggingTechnicalNotifier(KtorSimpleLogger(LOGGER_NAME)))
             } finally {
                 logbackLogger.detachAppender(appender)
             }
@@ -27,11 +27,15 @@ class LoggingIssueReporterTest :
         }
 
         context("level per code") {
-            IssueCode.entries.forEach { code ->
+            NotificationCode.entries.forEach { code ->
                 should("log $code at the severity of the code") {
                     val events = withCapturedLog { it.report(code, key = "k", message = "m") }
 
-                    val expected = if (code.severity == IssueSeverity.WARN) Level.WARN else Level.ERROR
+                    val expected = when (code.severity) {
+                        NotificationSeverity.INFO -> Level.INFO
+                        NotificationSeverity.WARN -> Level.WARN
+                        NotificationSeverity.ERROR -> Level.ERROR
+                    }
                     events.single().level shouldBe expected
                 }
             }
@@ -40,7 +44,7 @@ class LoggingIssueReporterTest :
         context("format") {
             should("write code, key and message") {
                 val events = withCapturedLog {
-                    it.report(IssueCode.PLACE_MISSING, key = "PLACE_MISSING:42", message = "no city")
+                    it.report(NotificationCode.PLACE_MISSING, key = "PLACE_MISSING:42", message = "no city")
                 }
 
                 events.single().formattedMessage shouldBe "[PLACE_MISSING] key=PLACE_MISSING:42 no city"
@@ -50,7 +54,7 @@ class LoggingIssueReporterTest :
                 val cause = IllegalStateException("boom")
 
                 val events = withCapturedLog {
-                    it.report(IssueCode.FETCH_FAILED, key = "FETCH_FAILED", message = "failed", cause = cause)
+                    it.report(NotificationCode.FETCH_FAILED, key = "FETCH_FAILED", message = "failed", cause = cause)
                 }
 
                 events.single().throwableProxy.message shouldBe "boom"
@@ -58,7 +62,11 @@ class LoggingIssueReporterTest :
 
             should("log without a cause") {
                 val events = withCapturedLog {
-                    it.report(IssueCode.JLR_APPROVAL_REQUIRED, key = "JLR_APPROVAL_REQUIRED", message = "approve")
+                    it.report(
+                        NotificationCode.JLR_APPROVAL_REQUIRED,
+                        key = "JLR_APPROVAL_REQUIRED",
+                        message = "approve",
+                    )
                 }
 
                 events.single().throwableProxy shouldBe null
@@ -67,7 +75,7 @@ class LoggingIssueReporterTest :
 
         context("resolve") {
             should("log at debug, because a healthy run resolves codes that never failed") {
-                val events = withCapturedLog { it.resolve(IssueCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED") }
+                val events = withCapturedLog { it.resolve(NotificationCode.JLR_AUTH_FAILED, key = "JLR_AUTH_FAILED") }
 
                 events.single().level shouldBe Level.DEBUG
                 events.single().formattedMessage shouldBe "[JLR_AUTH_FAILED] key=JLR_AUTH_FAILED resolved"

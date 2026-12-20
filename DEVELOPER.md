@@ -91,7 +91,9 @@ These apply to every new or changed endpoint. Permissions and status codes per e
 3. **Every update and delete carries the `version`** (in the body, and as `?version=` on `DELETE`). A stale one is `412`, a
    missing or non-numeric one is `400`. The repository compares it in the same transaction as the write. An update that
    changes nothing is `200` with the unchanged `version`.
-   *The one exception is the avatar upload*: a blind overwrite that does not depend on the current state, so it has no `version`.
+   *The exceptions are the avatar upload* (a blind overwrite that does not depend on the current state, so it has no `version`) *and
+   `POST /api/notifications/mark-all-read`*: an idempotent bulk action on the caller's own notifications. It has no body and no
+   `version`, and it answers `{count}`, the number changed. The exception is stated in its OpenAPI description.
 4. **Roles with different rights get separate endpoints**, not field-level rules on one endpoint: `PUT /api/me` replaces
    the user's own profile fields, `PUT /api/guests/{guestId}` replaces everything and is admin only.
 5. **Request rules.** Write routes read the body with `receiveJsonBody<T>()` (`common/RequestBody.kt`), not `call.receive`:
@@ -419,7 +421,7 @@ stored in the database or logged.
 - **`[JLR_REQUEST_FAILED]`:** the Data Hub did not answer or answered something unexpected. The fetch is tried again at the next pass.
 - **`[PLACE_MISSING]`:** a trip has no city (Kartverket failed, or knows nothing there). It is ignored by check-in/out until the
   re-resolve at the start of the next fetch finds one. `[PLACE_LOOKUP_FAILED]` names the failed lookup.
-- **Calendar, sensors and check-in/out:** `[CALENDAR_PUSH_FAILED]` (permission or quota problem, one issue per reservation; a network error is only retried and shows as `CALENDAR_OUTBOX_STUCK` if it lasts),
+- **Calendar, sensors and check-in/out:** `[CALENDAR_PUSH_FAILED]` (permission or quota problem, one notification per reservation; a network error is only retried and shows as `CALENDAR_OUTBOX_STUCK` if it lasts),
   `[CALENDAR_EVENT_LOST]` (the push was given up, the calendar differs from the reservation), `[CALENDAR_EVENT_NOT_CREATABLE]` (an old
   id Google cannot insert), `[CALENDAR_OUTBOX_STUCK]` (rows wait longer than the threshold), `[SENSOR_FETCH_FAILED]` (InfluxDB) and
   `[CHECK_IN_OUT_FAILED]` (the derive of one reservation). Each resolves itself when the problem is gone.
@@ -428,11 +430,21 @@ stored in the database or logged.
 - Place names and addresses are from Kartverket (CC BY 4.0, credited in the README). Positions and addresses of the home and the
   cabin come from `HOME_*` and `CABIN_*` and are personal data: keep them out of logs and test data.
 
-- **Issues in the app:** every `IssueReporter.report` is also stored in the `issue` table (one row per code and key, see `docs/database_schema.md`) and
-  shown to an admin through `GET /api/issues`, `GET /api/issues/unread-count` and `PUT /api/issues/{id}` (mark read). A problem that comes
-  back after it was resolved is unread again. An hourly `IssueCleanup` task (around the clock) deletes a resolved issue 30 days after the later of its resolve and read time,
-  never an open one, and resolves a `JLR_APPROVAL_REQUIRED` issue that is older than 15 minutes (the fallback for a cut-off login). Because the message is stored and returned, a message passed to `report` must be safe to
-  store: status codes, error codes and class names, never a response body, a URL, a token or a key (the JLR device login is the one exception).
+- **Notifications in the app:** every `TechnicalNotifier.report` is also stored as a `TECHNICAL` notification for every admin at that
+  time (tables `notification` and `notification_recipient`, one notification per code and key, see `docs/database_schema.md`). Each
+  recipient has their own read state. They read it through `GET /api/notifications`, `GET /api/notifications/unread-count`,
+  `PUT /api/notifications/{id}` (mark read or unread) and `POST /api/notifications/mark-all-read`. Every role may call these and sees only
+  the notifications it is a recipient of, so a technical one reaches admins only. The recipients are fixed when the notification is
+  created: an admin added later does not see the older ones. A problem that comes back after it was resolved is unread again for the
+  existing recipients. An hourly `NotificationCleanup` task (around the clock) deletes a resolved technical notification 30 days after
+  `resolvedTime` (a read does not extend it), never an open one, and resolves a `JLR_APPROVAL_REQUIRED` notification that is older than
+  15 minutes (the fallback for a cut-off login). Messages are Norwegian. The rules for a producer (key, message, resolve) are in the KDoc of
+  `NotificationCode` and `TechnicalNotifier`. Functional messages ("new ski stats has arrived") are published through
+  `FunctionalNotifier.publish(code, key, message, recipients)` to `Family`, `AllGuests`, `Guests(ids)` or `Admins`, resolved to guests once at
+  publish time. A publish is idempotent per code and key (the key must identify the event, e.g. `SKI_RIDE_STATS_NEW:2026-12-19`), so a repeated
+  sync does not notify twice (a publish that resolves to no recipient stores nothing), and the same cleanup deletes a functional notification 30 days after it was created, read or not. Each interface
+  rejects a code of the other category. Because the message is stored and returned, it must be safe to store: status codes, error codes
+  and class names, never a response body, a URL, a token or a key (the JLR device login is the one exception).
 
 #### Ski ride stats (drop height per day)
 
@@ -472,7 +484,7 @@ variable. With the sync on, the same happens for an empty host, path, client id 
 | The periods call for an unknown season fails | `SKI_RIDE_STATS_SEASONS_FAILED` (WARN) | The pass goes on, the season is looked up again in the next pass. Resolved by the next successful periods call |
 | A family guest is deleted | `SKI_RIDE_STATS_FETCH_FAILED` (ERROR) | The stored days of the guest go with it (`on delete cascade`), and every day upsert then fails on the foreign key until `SKI_RIDE_STATS_PROFILES` is changed |
 
-These issues resolve themselves after a pass that succeeds. A private profile of a family member is not an error: the API gives no value for it, so no row is stored (days from the last two days are fetched again, so a profile made public later fills them). Messages never hold a response body, a URL or a token. The collection of captured
+These notifications resolve themselves after a pass that succeeds. A private profile of a family member is not an error: the API gives no value for it, so no row is stored (days from the last two days are fetched again, so a profile made public later fills them). Messages never hold a response body, a URL or a token. The collection of captured
 responses is under `.claude/` (gitignored, third-party data) and must never be copied into the repository.
 
 #### Logging and privacy

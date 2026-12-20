@@ -676,27 +676,27 @@
       ]
     },
     {
-      "name": "Issues",
+      "name": "Notifications",
       "item": [
         {
-          "name": "GET /api/issues – List issues",
+          "name": "GET /api/notifications – List the notifications of the caller",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/issues?read=False&status=OPEN&limit=100",
+              "raw": "{{baseUrl}}/api/notifications?read=False&status=OPEN&category=TECHNICAL&limit=100",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "issues"
+                "notifications"
               ],
               "query": [
                 {
                   "key": "read",
                   "value": "False",
-                  "description": "true for read issues only, false for unread issues only. Omit for both.",
+                  "description": "true for notifications the caller has read, false for unread ones. Omit for both.",
                   "disabled": true
                 },
                 {
@@ -706,40 +706,67 @@
                   "disabled": true
                 },
                 {
+                  "key": "category",
+                  "value": "TECHNICAL",
+                  "description": "TECHNICAL or FUNCTIONAL. Omit for both.",
+                  "disabled": true
+                },
+                {
                   "key": "limit",
                   "value": "100",
-                  "description": "The most issues to return, from 1 to 500. Default 100.",
+                  "description": "The most notifications to return, from 1 to 500. Default 100.",
                   "disabled": true
                 }
               ],
               "variable": []
             },
-            "description": "Admin only. The operational problems that the application reported, with the latest occurrence first (lastOccurredTime, then id, both descending). A problem is one issue that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. Resolved issues are deleted 30 days after they were resolved or read, whichever is later. The service user gets 403. Errors are JSON with a code and a message."
+            "description": "The notifications that the caller is a recipient of, with the latest occurrence first (lastOccurredTime, then id, both descending). Every role may call it. The recipients are fixed when a notification is created: a TECHNICAL notification (an operational problem) reaches the admins only. A problem is one notification that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. readTime and version are the caller's own. For a FUNCTIONAL notification status is always OPEN, occurrenceCount 1 and causeType null. A resolved TECHNICAL notification is deleted 30 days after it was resolved, a FUNCTIONAL one 30 days after it was created. The service user gets 403. Errors are JSON with a code and a message."
           }
         },
         {
-          "name": "GET /api/issues/unread-count – Count unread issues",
+          "name": "GET /api/notifications/unread-count – Count the unread notifications of the caller",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/issues/unread-count",
+              "raw": "{{baseUrl}}/api/notifications/unread-count",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "issues",
+                "notifications",
                 "unread-count"
               ],
               "query": [],
               "variable": []
             },
-            "description": "Admin only. The number of issues that are not resolved and not read, for a badge in the application. A resolved issue is not counted, even when it is unread. The service user gets 403."
+            "description": "The number of notifications of the caller that are not resolved and not read, for a badge in the application. A resolved notification is not counted, even when it is unread, so the number can be lower than the unread notifications in the list. The service user gets 403."
           }
         },
         {
-          "name": "PUT /api/issues/{id} – Mark an issue as read or unread",
+          "name": "POST /api/notifications/mark-all-read – Mark all notifications of the caller as read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/mark-all-read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "mark-all-read"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Marks every unread notification of the caller as read, resolved ones too, and answers how many changed. It has no body and no version: it is an idempotent bulk action, a deliberate exception to the PUT with version rule of the other write routes. count is the number of notifications that changed, not the badge: it also counts resolved notifications, which GET /api/notifications/unread-count leaves out, so it can be higher than the badge. Afterwards the unread count is 0. A second call changes nothing and answers 0. The service user gets 403."
+          }
+        },
+        {
+          "name": "PUT /api/notifications/{id} – Mark a notification as read or unread",
           "request": {
             "method": "PUT",
             "header": [
@@ -749,13 +776,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/issues/:id",
+              "raw": "{{baseUrl}}/api/notifications/:id",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "issues",
+                "notifications",
                 ":id"
               ],
               "query": [],
@@ -763,11 +790,11 @@
                 {
                   "key": "id",
                   "value": "42",
-                  "description": "Identifier of the issue, from GET /api/issues."
+                  "description": "Identifier of the notification, from GET /api/notifications."
                 }
               ]
             },
-            "description": "Admin only. A full replace: the body must carry the version the client read and read. Marking an issue the way it already is changes nothing and keeps the version. Any issue can be marked, also a resolved one. Errors are JSON with a code and a message.",
+            "description": "A full replace of the caller's read state: the body must carry the version the client read and read. The version is the one of the caller's own read state. Marking a notification the way it already is changes nothing and keeps the version. Any notification of the caller can be marked, also a resolved one. A notification that does not exist, or that the caller is not a recipient of, is 404. Errors are JSON with a code and a message.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"version\": 2,\n  \"read\": true\n}",

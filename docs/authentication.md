@@ -64,7 +64,7 @@ before.
 | `GET /api/reservations`, `GET /api/reservations/{id}`                              | yes, **also API key (service)** | all                     | all                      | only those they are a guest of |
 | `GET /api/reservations/vehicle-trips?year=`                                        | yes, **also API key (service)** | yes                     | yes                      | no (`403`, plain text)   |
 | `POST /api/reservations`, `PUT /api/reservations/{id}`, `DELETE /api/reservations/{id}` | yes                        | yes                     | yes                      | no                       |
-| `GET /api/issues`, `GET /api/issues/unread-count`, `PUT /api/issues/{id}`              | yes                             | yes                     | no                       | no                       |
+| `GET /api/notifications`, `GET /api/notifications/unread-count`, `PUT /api/notifications/{id}`, `POST /api/notifications/mark-all-read` | yes                             | yes                     | yes                      | yes                      |
 | `GET /api/stats/ski-rides?from=&to=`                                                | yes, **also API key (service)** | yes                     | yes                      | no (`403`)               |
 | Other `GET /api/stats/**`                                                          | yes                             | yes                     | yes                      | yes                      |
 | `/`, `/metrics`, `/openapi.json`                                                   | no (unchanged)                  |                         |                          |                          |
@@ -103,16 +103,20 @@ no owner concept). A guest without a role has no access.
 | Read avatar (`GET /api/guests/{id}/avatar`)                            | yes   | yes         | yes        | yes               |
 | Delete a guest                                                         | not supported | not supported | not supported | not supported |
 
-**Issues** (operational problems that the application reports, see `docs/database_schema.md`)
+**Notifications** (technical problems and functional messages, see `docs/database_schema.md`)
 
-| Operation                                                              | ADMIN | FAMILY_USER | GUEST_USER | Service (API key) |
-|:-----------------------------------------------------------------------|:------|:------------|:-----------|:------------------|
-| List issues (`GET /api/issues`), count unread (`GET /api/issues/unread-count`) | yes   | no          | no         | no                |
-| Mark an issue read or unread (`PUT /api/issues/{id}`, `version` + `read`) | yes   | no          | no         | no                |
+| Operation                                                                          | ADMIN | FAMILY_USER | GUEST_USER | Service (API key) |
+|:-----------------------------------------------------------------------------------|:------|:------------|:-----------|:------------------|
+| List (`GET /api/notifications`), count unread (`GET /api/notifications/unread-count`) | yes   | yes         | yes        | no                |
+| Mark one read or unread (`PUT /api/notifications/{id}`, `version` + `read`)         | yes   | yes         | yes        | no                |
+| Mark all read (`POST /api/notifications/mark-all-read`, no body)                    | yes   | yes         | yes        | no                |
 
-The messages can hold technical details (the JLR device login link and code), so the routes are `authorized(AppRole.ADMIN)` with the default
-`allowService = false`: the MagicMirror API key gets `403`. `PUT` records the admin's `guest.id` in `issue.updated_by`. An unknown or non-numeric id is `404`
-(`NOT_FOUND`), a stale `version` is `412` (`VERSION_MISMATCH`), an invalid `read`, `status` or `limit` filter is `400` (`INVALID_REQUEST`).
+The routes are `authorizedAnyRole()` with the default `allowService = false`: the MagicMirror API key has no guest and gets `403`. A
+caller only ever sees the notifications it is a recipient of. Technical notifications (operational problems, which can hold the JLR
+device login link and code) are only created for admins, so no other role sees them. `PUT` and `mark-all-read` record the caller's
+`guest.id` in `notification_recipient.updated_by`. The `version` is the one of the caller's recipient row. An unknown or non-numeric id,
+or one the caller is not a recipient of, is `404` (`NOT_FOUND`), a stale `version` is `412` (`VERSION_MISMATCH`), an invalid `read`,
+`status`, `category` or `limit` filter is `400` (`INVALID_REQUEST`).
 
 **Ski ride stats** (drop height per day of the family, see `docs/solution_architecture.md`)
 

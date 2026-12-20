@@ -7,8 +7,8 @@ import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.mockk
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.RecordingIssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.RecordingTechnicalNotifier
 import no.slomic.smarthytte.reservations.Reservation
 import no.slomic.smarthytte.reservations.ReservationGuest
 import no.slomic.smarthytte.reservations.ReservationRepository
@@ -24,10 +24,10 @@ class CalendarEventPusherTest :
     StringSpec({
         val gateway = FakeCalendarGateway()
         val repository = mockk<ReservationRepository>()
-        val reporter = RecordingIssueReporter()
+        val reporter = RecordingTechnicalNotifier()
         val resolvedBoth = listOf(
-            IssueCode.CALENDAR_EVENT_LOST to ID,
-            IssueCode.CALENDAR_EVENT_NOT_CREATABLE to ID,
+            NotificationCode.CALENDAR_EVENT_LOST to ID,
+            NotificationCode.CALENDAR_EVENT_NOT_CREATABLE to ID,
         )
 
         fun pusher(): CalendarEventPusher {
@@ -170,7 +170,7 @@ class CalendarEventPusherTest :
             pusher().upsert(ID, CalendarOperation.INSERT) shouldBe PushOutcome.Done
 
             val report = reporter.reports.single()
-            report.code shouldBe IssueCode.CALENDAR_EVENT_LOST
+            report.code shouldBe NotificationCode.CALENDAR_EVENT_LOST
             report.key shouldBe ID
             report.message shouldContain "400 invalid"
             report.message shouldNotContain "failure 400"
@@ -183,8 +183,8 @@ class CalendarEventPusherTest :
             pusher().upsert(LEGACY_ID, CalendarOperation.UPDATE) shouldBe PushOutcome.Done
 
             reporter.reports.map { it.code to it.key } shouldBe
-                List(2) { IssueCode.CALENDAR_EVENT_NOT_CREATABLE to LEGACY_ID }
-            reporter.reports.first().message shouldContain "cannot be created"
+                List(2) { NotificationCode.CALENDAR_EVENT_NOT_CREATABLE to LEGACY_ID }
+            reporter.reports.first().message shouldContain "kan ikke opprettes"
             reporter.resolved shouldBe emptyList()
         }
 
@@ -194,7 +194,7 @@ class CalendarEventPusherTest :
 
             pusher().upsert(ID, CalendarOperation.UPDATE) shouldBe PushOutcome.Done
 
-            reporter.reports.single().code shouldBe IssueCode.CALENDAR_EVENT_LOST
+            reporter.reports.single().code shouldBe NotificationCode.CALENDAR_EVENT_LOST
             reporter.reports.single().key shouldBe ID
         }
 
@@ -214,8 +214,8 @@ class CalendarEventPusherTest :
             pusher().upsert("gone", CalendarOperation.UPDATE) shouldBe PushOutcome.Done
             reporter.resolved shouldBe
                 listOf(
-                    IssueCode.CALENDAR_EVENT_LOST to "gone",
-                    IssueCode.CALENDAR_EVENT_NOT_CREATABLE to "gone",
+                    NotificationCode.CALENDAR_EVENT_LOST to "gone",
+                    NotificationCode.CALENDAR_EVENT_NOT_CREATABLE to "gone",
                 )
             reporter.reports shouldBe emptyList()
         }

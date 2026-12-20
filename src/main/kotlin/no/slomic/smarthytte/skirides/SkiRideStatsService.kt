@@ -11,8 +11,8 @@ import no.slomic.smarthytte.common.PersistenceResult
 import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import no.slomic.smarthytte.common.datesUntil
 import no.slomic.smarthytte.common.osloDateNow
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.skirides.client.SkiRideAuthException
 import no.slomic.smarthytte.skirides.client.SkiRideDayResponse
 import no.slomic.smarthytte.skirides.client.SkiRideRequestException
@@ -25,9 +25,9 @@ private val CALL_PAUSE = 500.milliseconds
 
 /** The problems of a pass that a successful pass resolves. Each is reported with its code as key. */
 private val FETCH_ISSUE_CODES = listOf(
-    IssueCode.SKI_RIDE_STATS_AUTH_FAILED,
-    IssueCode.SKI_RIDE_STATS_REQUEST_FAILED,
-    IssueCode.SKI_RIDE_STATS_FETCH_FAILED,
+    NotificationCode.SKI_RIDE_STATS_AUTH_FAILED,
+    NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED,
+    NotificationCode.SKI_RIDE_STATS_FETCH_FAILED,
 )
 
 /** What one pass has done so far. The checkpoint, not this, carries the progress to the next pass. */
@@ -46,27 +46,31 @@ private class PassState(var knownSeasonIds: Set<Int>? = null) {
 }
 
 /** Reports the failure of a pass or of the login check under the code that fits it. */
-private suspend fun IssueReporter.reportFailure(failure: Throwable) {
+private suspend fun TechnicalNotifier.reportFailure(failure: Throwable) {
     when (failure) {
         is CancellationException -> throw failure
 
-        is SkiRideAuthException -> reportFetch(IssueCode.SKI_RIDE_STATS_AUTH_FAILED, failure.message, failure)
+        is SkiRideAuthException -> reportFetch(NotificationCode.SKI_RIDE_STATS_AUTH_FAILED, failure.message, failure)
 
-        is SkiRideRequestException -> reportFetch(IssueCode.SKI_RIDE_STATS_REQUEST_FAILED, failure.message, failure)
+        is SkiRideRequestException -> reportFetch(
+            NotificationCode.SKI_RIDE_STATS_REQUEST_FAILED,
+            failure.message,
+            failure,
+        )
 
         // Only the class: the message of a parse error holds a piece of the response
-        is Exception -> reportFetch(IssueCode.SKI_RIDE_STATS_FETCH_FAILED, failure::class.simpleName, failure)
+        is Exception -> reportFetch(NotificationCode.SKI_RIDE_STATS_FETCH_FAILED, failure::class.simpleName, failure)
 
         else -> throw failure
     }
 }
 
-private suspend fun IssueReporter.resolveSeasonsFailed() {
-    resolve(IssueCode.SKI_RIDE_STATS_SEASONS_FAILED, key = IssueCode.SKI_RIDE_STATS_SEASONS_FAILED.name)
+private suspend fun TechnicalNotifier.resolveSeasonsFailed() {
+    resolve(NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED, key = NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED.name)
 }
 
-private suspend fun IssueReporter.reportFetch(code: IssueCode, reason: String?, cause: Throwable) {
-    report(code = code, key = code.name, message = "Fetching ski ride stats failed: $reason", cause = cause)
+private suspend fun TechnicalNotifier.reportFetch(code: NotificationCode, reason: String?, cause: Throwable) {
+    report(code = code, key = code.name, message = "Henting av skistatistikk feilet: $reason", cause = cause)
 }
 
 /**
@@ -83,7 +87,7 @@ class SkiRideStatsService(
     private val dayStatRepository: SkiRideDayStatRepository,
     private val seasonRepository: SkiRideSeasonRepository,
     private val syncCheckpointService: SyncCheckpointService,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
     private val settings: SkiRideSyncSettings,
 ) {
     private val logger: Logger = KtorSimpleLogger(SkiRideStatsService::class.java.name)
@@ -105,12 +109,12 @@ class SkiRideStatsService(
         val result = runCatching { client.keepLoginAlive() }
         val failure = result.exceptionOrNull()
         when {
-            failure != null -> issueReporter.reportFailure(failure)
+            failure != null -> technicalNotifier.reportFailure(failure)
 
             result.getOrThrow() ->
-                issueReporter.resolve(
-                    IssueCode.SKI_RIDE_STATS_AUTH_FAILED,
-                    key = IssueCode.SKI_RIDE_STATS_AUTH_FAILED.name,
+                technicalNotifier.resolve(
+                    NotificationCode.SKI_RIDE_STATS_AUTH_FAILED,
+                    key = NotificationCode.SKI_RIDE_STATS_AUTH_FAILED.name,
                 )
         }
     }
@@ -161,7 +165,7 @@ class SkiRideStatsService(
             val periods = client.fetchPeriods()
             val seasons = periods.seasons.map { it.toSeason() }
             seasonRepository.upsertAll(seasons, SYSTEM_ACTOR)
-            issueReporter.resolveSeasonsFailed()
+            technicalNotifier.resolveSeasonsFailed()
 
             val days = periods.initialLoadDays(
                 fromSeasonId = settings.initialLoadFromSeasonId,
@@ -193,9 +197,9 @@ class SkiRideStatsService(
     private suspend fun runPass(pass: suspend () -> Unit): Boolean {
         val failure = runCatching { pass() }.exceptionOrNull()
         if (failure == null) {
-            FETCH_ISSUE_CODES.forEach { issueReporter.resolve(it, key = it.name) }
+            FETCH_ISSUE_CODES.forEach { technicalNotifier.resolve(it, key = it.name) }
         } else {
-            issueReporter.reportFailure(failure)
+            technicalNotifier.reportFailure(failure)
         }
         return failure == null
     }
@@ -258,8 +262,8 @@ class SkiRideStatsService(
 
     /**
      * Day rows are stored first. A failing periods call does not stop the pass, it is reported as
-     * [IssueCode.SKI_RIDE_STATS_SEASONS_FAILED]: the season is looked up again in the next pass, and the read side
-     * shows the id until then. A season the list does not have is asked for once.
+     * [NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED]: the season is looked up again in the next pass, and the
+     * read side shows the id until then. A season the list does not have is asked for once.
      */
     private suspend fun refreshSeasonsWhenUnknown(seasonId: Int, state: PassState) {
         val known = state.knownSeasonIds ?: seasonRepository.all().map { it.id }.toSet()
@@ -273,13 +277,13 @@ class SkiRideStatsService(
             seasonRepository.upsertAll(seasons, SYSTEM_ACTOR)
             state.knownSeasonIds = seasons.map { it.id }.toSet()
             if (seasonId !in state.knownSeasonIds.orEmpty()) unlistedSeasonIds += seasonId
-            issueReporter.resolveSeasonsFailed()
+            technicalNotifier.resolveSeasonsFailed()
         } catch (e: SkiRideRequestException) {
-            val code = IssueCode.SKI_RIDE_STATS_SEASONS_FAILED
-            issueReporter.report(
+            val code = NotificationCode.SKI_RIDE_STATS_SEASONS_FAILED
+            technicalNotifier.report(
                 code = code,
                 key = code.name,
-                message = "Updating the ski ride seasons failed, tried again in the next pass: ${e.message}",
+                message = "Oppdatering av skisesongene feilet, prøver igjen i neste runde: ${e.message}",
                 cause = e,
             )
         }

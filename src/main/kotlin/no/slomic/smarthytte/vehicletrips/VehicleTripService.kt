@@ -10,8 +10,8 @@ import no.slomic.smarthytte.common.SYSTEM_ACTOR
 import no.slomic.smarthytte.common.osloTimeZone
 import no.slomic.smarthytte.common.readVehicleTripsFromJsonFile
 import no.slomic.smarthytte.common.toOsloDate
-import no.slomic.smarthytte.issues.IssueCode
-import no.slomic.smarthytte.issues.IssueReporter
+import no.slomic.smarthytte.notifications.NotificationCode
+import no.slomic.smarthytte.notifications.TechnicalNotifier
 import no.slomic.smarthytte.properties.VehicleTripPropertiesHolder
 import no.slomic.smarthytte.properties.loadProperties
 import no.slomic.smarthytte.sync.checkpoint.SyncCheckpointService
@@ -33,14 +33,15 @@ import kotlin.time.Instant
 private enum class JourneyResult { ADDED, MATCHED, KNOWN }
 
 /** The problems of a fetch that a successful fetch resolves. Each is reported with its code as key. */
-private val FETCH_ISSUE_CODES = listOf(IssueCode.JLR_AUTH_FAILED, IssueCode.JLR_REQUEST_FAILED, IssueCode.FETCH_FAILED)
+private val FETCH_ISSUE_CODES =
+    listOf(NotificationCode.JLR_AUTH_FAILED, NotificationCode.JLR_REQUEST_FAILED, NotificationCode.FETCH_FAILED)
 
 class VehicleTripService(
     private val vehicleTripRepository: VehicleTripRepository,
     private val syncCheckpointService: SyncCheckpointService,
     private val journeyClient: JlrJourneyClient,
     private val tripPlaceService: TripPlaceService,
-    private val issueReporter: IssueReporter,
+    private val technicalNotifier: TechnicalNotifier,
     vehicleTripPropertiesHolder: VehicleTripPropertiesHolder = loadProperties<VehicleTripPropertiesHolder>(),
     private val fetchInterval: Duration = 12.hours,
     private val clock: Clock = Clock.System,
@@ -86,7 +87,7 @@ class VehicleTripService(
     /**
      * Fetches the journeys from the JLR Data Hub since the checkpoint, links them to the trips of the archive or stores
      * them as new trips, and looks up the places of trips that are missing them. Problems are reported through the
-     * [IssueReporter] and do not escape, so the background loop goes on.
+     * [TechnicalNotifier] and do not escape, so the background loop goes on.
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun fetchVehicleTrips() {
@@ -100,11 +101,11 @@ class VehicleTripService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: JlrAuthException) {
-            report(IssueCode.JLR_AUTH_FAILED, e)
+            report(NotificationCode.JLR_AUTH_FAILED, e)
         } catch (e: JlrRequestException) {
-            report(IssueCode.JLR_REQUEST_FAILED, e)
+            report(NotificationCode.JLR_REQUEST_FAILED, e)
         } catch (e: Exception) {
-            report(IssueCode.FETCH_FAILED, e)
+            report(NotificationCode.FETCH_FAILED, e)
         }
     }
 
@@ -120,7 +121,7 @@ class VehicleTripService(
             syncCheckpointService.addOrUpdateCheckpointForVehicleTrips(it.toOsloDate())
         }
         lastSuccessfulFetch = clock.now()
-        FETCH_ISSUE_CODES.forEach { issueReporter.resolve(it, key = it.name) }
+        FETCH_ISSUE_CODES.forEach { technicalNotifier.resolve(it, key = it.name) }
 
         logger.info(
             "Vehicle trips fetched: from=$from journeys=${journeys.size} " +
@@ -173,11 +174,11 @@ class VehicleTripService(
         return (checkpoint ?: fullSyncFromDate).atStartOfDayIn(osloTimeZone)
     }
 
-    private suspend fun report(code: IssueCode, e: Exception) {
-        issueReporter.report(
+    private suspend fun report(code: NotificationCode, e: Exception) {
+        technicalNotifier.report(
             code = code,
             key = code.name,
-            message = "Fetching vehicle trips failed: ${e.message}",
+            message = "Henting av kjøreturer feilet: ${e.message}",
             cause = e,
         )
     }
