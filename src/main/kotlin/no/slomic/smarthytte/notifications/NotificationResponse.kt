@@ -111,7 +111,11 @@ data class UnreadCountResponse(
 /** The response of `POST /api/notifications/mark-all-read`. */
 @Serializable
 data class MarkAllReadResponse(
-    @JsonSchema.Description("The number of notifications that were unread and are now marked as read.")
+    @JsonSchema.Description(
+        "The number of notifications that were unread and are now marked as read, resolved ones included. It is " +
+            "not the unread count of the badge, which leaves resolved notifications out: after the call that count " +
+            "is 0.",
+    )
     @JsonSchema.Example("3")
     val count: Int,
 )

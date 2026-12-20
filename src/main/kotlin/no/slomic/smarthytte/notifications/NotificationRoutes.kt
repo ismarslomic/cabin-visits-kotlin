@@ -151,7 +151,8 @@ private fun Route.describeUnreadCount() = describe {
     tag("Notifications")
     summary = "Count the unread notifications of the caller"
     description = "The number of notifications of the caller that are not resolved and not read, for a badge in the " +
-        "application. A resolved notification is not counted, even when it is unread. The service user gets 403."
+        "application. A resolved notification is not counted, even when it is unread, so the number can be lower " +
+        "than the unread notifications in the list. The service user gets 403."
     responses {
         HttpStatusCode.OK { description = "The number of unread notifications that are not resolved." }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
@@ -166,10 +167,15 @@ private fun Route.describeMarkAllRead() = describe {
     summary = "Mark all notifications of the caller as read"
     description = "Marks every unread notification of the caller as read, resolved ones too, and answers how many " +
         "changed. It has no body and no version: it is an idempotent bulk action, a deliberate exception to the " +
-        "PUT with version rule of the other write routes. A second call changes nothing and answers 0. The " +
-        "service user gets 403."
+        "PUT with version rule of the other write routes. count is the number of notifications that changed, not the " +
+        "badge: it also counts resolved notifications, which GET /api/notifications/unread-count leaves out, so " +
+        "it can be higher than the badge. Afterwards the unread count is 0. A second call changes nothing and " +
+        "answers 0. The service user gets 403."
     responses {
-        HttpStatusCode.OK { description = "The number of notifications that were unread and are now read." }
+        HttpStatusCode.OK {
+            description = "The number of notifications that were unread and are now read, resolved ones included. " +
+                "Not a badge value."
+        }
         HttpStatusCode.Unauthorized { description = "The Cloudflare Access token is missing or invalid." }
         HttpStatusCode.Forbidden { description = "The caller has no role, or is the service user." }
         HttpStatusCode.ServiceUnavailable { description = "Cloudflare Access is not configured for the application." }
