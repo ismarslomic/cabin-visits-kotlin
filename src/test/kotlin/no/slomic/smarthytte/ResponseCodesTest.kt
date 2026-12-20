@@ -108,6 +108,7 @@ class ResponseCodesTest :
                     "get" to "/api/stats",
                     "get" to "/api/notifications",
                     "get" to "/api/notifications/unread-count",
+                    "get" to "/api/notifications/1",
                     "post" to "/api/notifications/mark-all-read",
                     "put" to "/api/notifications/1",
                 ).forEach { (method, path) ->

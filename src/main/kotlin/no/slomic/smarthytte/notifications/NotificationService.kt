@@ -38,6 +38,10 @@ class NotificationService(private val notificationRepository: NotificationReposi
         )
     }
 
+    /** The notification as [guestId] sees it, or null when it does not exist or the guest is not a recipient. */
+    suspend fun find(guestId: String, id: Long): RecipientNotification? =
+        notificationRepository.findForRecipient(guestId, id)
+
     suspend fun unreadCount(guestId: String): Int = notificationRepository.unreadCount(guestId)
 
     suspend fun markRead(guestId: String, id: Long, update: NotificationUpdate): NotificationUpdateResult =
