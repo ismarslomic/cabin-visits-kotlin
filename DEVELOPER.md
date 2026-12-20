@@ -269,6 +269,11 @@ Overview of dependencies with version updates available:
 ./gradlew dependencyUpdates
 ```
 
+**Ktor is held at 3.6.2.** Ktor 3.6.3 changes the generated OpenAPI spec: nullable properties become
+`oneOf: [{$ref}, {type: "null"}]`, and `openApiValidate` then warns that `nullable` is ignored.
+When bumping Ktor, regenerate the spec (see CLAUDE.md), run `./gradlew openApiValidate` and check that the warning is gone
+before removing this note and the comment in `gradle/libs.versions.toml`.
+
 ### Kotlin linter
 
 Perform Kotlin linter check
