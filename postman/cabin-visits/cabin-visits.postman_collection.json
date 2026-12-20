@@ -720,7 +720,7 @@
               ],
               "variable": []
             },
-            "description": "The notifications that the caller is a recipient of, with the latest occurrence first (lastOccurredTime, then id, both descending). Every role may call it. The recipients are fixed when a notification is created: a TECHNICAL notification (an operational problem) reaches the admins only. A problem is one notification that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. readTime and version are the caller's own. For a FUNCTIONAL notification status is always OPEN, occurrenceCount 1 and causeType null. A resolved TECHNICAL notification is deleted 30 days after it was resolved, a FUNCTIONAL one 30 days after it was created. The service user gets 403. Errors are JSON with a code and a message."
+            "description": "The notifications that the caller is a recipient of, with the latest occurrence first (lastOccurredTime, then id, both descending). Every role may call it. The recipients are fixed when a notification is created: a TECHNICAL notification (an operational problem) reaches the admins only. A problem is one notification that counts its occurrences, and a resolved problem that comes back becomes OPEN and unread again. readTime and version are the caller's own. target says where a client can take the user (VEHICLE_TRIPS or RESERVATIONS with an id, SKI_RIDE_STATS without one) and is null when there is no navigation target, so a client never needs to parse key. For a FUNCTIONAL notification status is always OPEN, occurrenceCount 1 and causeType null. A resolved TECHNICAL notification is deleted 30 days after it was resolved, a FUNCTIONAL one 30 days after it was created. The service user gets 403. Errors are JSON with a code and a message."
           }
         },
         {
@@ -747,7 +747,7 @@
                 }
               ]
             },
-            "description": "One notification the caller is a recipient of, for a direct link to it, for instance from a push notification. It has the same properties as in GET /api/notifications, and readTime and version are the caller's own. Any notification of the caller can be fetched, also a resolved or a read one. A notification that does not exist, or that the caller is not a recipient of, is 404, so a user cannot tell the two apart. The service user gets 403. Errors are JSON with a code and a message."
+            "description": "One notification the caller is a recipient of, for a direct link to it, for instance from a push notification. It has the same properties as in GET /api/notifications, including the navigation target (null when there is none), and readTime and version are the caller's own. Any notification of the caller can be fetched, also a resolved or a read one. A notification that does not exist, or that the caller is not a recipient of, is 404, so a user cannot tell the two apart. The service user gets 403. Errors are JSON with a code and a message."
           }
         },
         {
