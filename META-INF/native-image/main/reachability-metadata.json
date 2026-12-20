@@ -2944,6 +2944,9 @@
       "type": "io.ktor.server.plugins.MutableOriginConnectionPoint"
     },
     {
+      "type": "io.ktor.server.request.DoubleReceivePreventionToken"
+    },
+    {
       "type": "io.ktor.server.routing.RoutingCall"
     },
     {
@@ -2963,6 +2966,9 @@
     },
     {
       "type": "io.ktor.utils.io.ByteChannel"
+    },
+    {
+      "type": "io.ktor.utils.io.ByteReadChannel"
     },
     {
       "type": "io.ktor.utils.io.pool.DefaultPool"
@@ -5755,6 +5761,9 @@
       "type": "org.flywaydb.core.internal.proprietaryStubs.PrepareCommandExtensionStub"
     },
     {
+      "type": "org.flywaydb.core.internal.proprietaryStubs.RiskMetadataCommandExtensionStub"
+    },
+    {
       "type": "org.flywaydb.core.internal.proprietaryStubs.ShouldExecuteEvaluatorStub"
     },
     {
@@ -5795,6 +5804,15 @@
     },
     {
       "type": "org.jetbrains.exposed.v1.core.IColumnType"
+    },
+    {
+      "type": "org.jetbrains.exposed.v1.core.LongColumnType",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "org.jetbrains.exposed.v1.core.ResultRow"
