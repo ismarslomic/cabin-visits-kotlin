@@ -15,17 +15,23 @@ enum class NotificationTargetType {
     SKI_RIDE_STATS,
 }
 
-/** Where a client can take the user from a notification. Never a URL: the client owns its routes. */
+/**
+ * Where a client can take the user from a notification. Never a URL: the client owns its routes. The combinations the
+ * backend produces are `VEHICLE_TRIPS` + id, `RESERVATIONS` + id and `SKI_RIDE_STATS` + null id.
+ */
 @Serializable
 data class NotificationTarget(
     @JsonSchema.Description(
-        "The kind of resource: VEHICLE_TRIPS, RESERVATIONS or SKI_RIDE_STATS. The client maps it to its own route.",
+        "The kind of resource. The client maps it to its own route. VEHICLE_TRIPS and RESERVATIONS always come " +
+            "with an id (a specific trip or reservation). SKI_RIDE_STATS is the ski statistics page and never has " +
+            "an id.",
     )
     @JsonSchema.Example("\"VEHICLE_TRIPS\"")
     val type: NotificationTargetType,
     @JsonSchema.Description(
-        "Identifier of the resource, or null when the target is a page without one. The resource may have been " +
-            "deleted since the notification was created, so the client must handle a missing one.",
+        "Identifier of the trip or reservation. Set for VEHICLE_TRIPS and RESERVATIONS, null for SKI_RIDE_STATS, " +
+            "which has no specific resource. The resource may have been deleted since the notification was " +
+            "created, so the client must handle a missing one.",
     )
     @JsonSchema.Example("\"1767225600000\"")
     val id: String?,
