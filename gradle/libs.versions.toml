@@ -14,7 +14,7 @@ kotlin = "2.5.0"
 kotlinter = "6.0.0"
 # Held at 3.6.2: 3.6.3 generates nullable properties as oneOf [$ref, {type: null}], which makes
 # openApiValidate warn "nullable ... IGNORED" (see DEVELOPER.md). Retry on the next Ktor or openapi-generator release.
-ktor = "3.6.2"
+ktor = "3.6.3"
 log4jApi = "2.26.1"
 log4jCore = "2.26.1"
 logback = "1.6.10"
